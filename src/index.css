@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+/* Provisional design tokens — centralized so branding can be swapped later */
+@theme {
+  --color-canvas: #F7F6F2;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #EFEDE7;
+  --color-border-hairline: #DFDCD4;
+  --color-ink: #1C1B18;
+  --color-ink-muted: #57534E;
+  --color-accent: #1F5A45;
+  --color-accent-hover: #184736;
+  --color-accent-soft: #E8F0EC;
+  --color-caution: #8C5214;
+  --color-caution-soft: #FBF4E9;
+  --color-danger: #9B2C2C;
+  --color-danger-hover: #7F2323;
+  --color-danger-soft: #FBF0F0;
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-size: 16px;
+    line-height: 1.65;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    letter-spacing: -0.015em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+.tabular-meta {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

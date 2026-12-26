@@ -1,0 +1,1403 @@
+import { useCallback, useEffect, useState } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import { AccountView } from './components/AccountView';
+import { ActiveLearningsView } from './components/ActiveLearningsView';
+import { ActivityView } from './components/ActivityView';
+import { AuthView } from './components/AuthView';
+import { CatalogTopicDetailView } from './components/CatalogTopicDetailView';
+import { CheckInsView } from './components/CheckInsView';
+import { ConnectPeopleView } from './components/ConnectPeopleView';
+import { CustomTopicDetailView } from './components/CustomTopicDetailView';
+import { DiscussionsView } from './components/DiscussionsView';
+import { EntryView } from './components/EntryView';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { ExplorationView } from './components/ExplorationView';
+import { HowItWorksView } from './components/HowItWorksView';
+import { JournalView } from './components/JournalView';
+import { LearningHistoryView } from './components/LearningHistoryView';
+import { PathDetailView, PathsIndexView } from './components/PathsView';
+import { ProfileSetupView } from './components/ProfileSetupView';
+import { QuestionnaireView } from './components/QuestionnaireView';
+import { SuggestionsView } from './components/SuggestionsView';
+import { WorkspaceNav } from './components/WorkspaceNav';
+import { PRODUCT_SUBTITLE, WORKING_TITLE } from './data/catalog';
+import {
+  createStudentCheckIn,
+  deleteStudentCheckIn,
+  getStudentCheckIns,
+  updateStudentCheckIn,
+} from './lib/checkIns';
+import {
+  createStudentCustomTopic,
+  deleteStudentCustomTopic,
+  getStudentCustomTopics,
+  updateStudentCustomTopic,
+} from './lib/customTopics';
+import {
+  deleteDiscussionPreferences,
+  getDiscussionPreferences,
+  saveDiscussionPreferences,
+} from './lib/discussions';
+import { deleteSingleEntry, listUserEntries, saveActivityEntry } from './lib/entries';
+import {
+  addTopicToExplorationChecklist,
+  getUserExplorationChecklist,
+  removeExplorationChecklistItem,
+  updateExplorationChecklistItem,
+} from './lib/explorationChecklist';
+import { auth, testConnection } from './lib/firebase';
+import {
+  getSavedResourceStatuses,
+  removeResourceStatus,
+  saveResourceStatus,
+  type SavedResourcesMap,
+} from './lib/learningResources';
+import { getAccountDisplayLabel, getStudentProfile } from './lib/profile';
+import {
+  deleteProfileLink,
+  getOwnProfileLinks,
+  PLATFORM_ORDER,
+  saveProfileLink,
+} from './lib/profileLinks';
+import { getStudentQuestionnaire } from './lib/questionnaire';
+import { hashToView, viewToHash } from './lib/routing';
+import { clearAllSuggestionChoices } from './lib/suggestions';
+import {
+  getStudentTrackedSkills,
+  setStudentSkillTrackingStatus,
+  type TrackedSkillsMap,
+} from './lib/trackedSkills';
+import { clearAllSessionDrafts, parseFriendlyError } from './lib/validation';
+import type {
+  AppView,
+  CheckInSkillTarget,
+  CustomTopic,
+  CustomTopicFields,
+  DiscussionPreferences,
+  DiscussionPreferencesFields,
+  EntryStatus,
+  ExampleActivity,
+  ExplorationChecklistItem,
+  ExplorationChecklistStatus,
+  ExplorationChecklistTopicType,
+  ExplorationPath,
+  LearningResource,
+  ProfileLinkFields,
+  ProfileLinkPlatform,
+  ProfileLinkRecord,
+  ReflectionEntry,
+  ReflectionFields,
+  ResourcePlanStatus,
+  SkillCheckIn,
+  SkillCheckInFields,
+  SkillTrackingStatus,
+  StudentProfile,
+  StudentQuestionnaire,
+} from './types';
+
+function AppContent() {
+  const [view, setView] = useState<AppView>(() => hashToView(window.location.hash));
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  const [profile, setProfile] = useState<StudentProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
+
+  const [questionnaire, setQuestionnaire] = useState<StudentQuestionnaire | null>(null);
+  const [questionnaireLoading, setQuestionnaireLoading] = useState(false);
+  const [questionnaireLoadError, setQuestionnaireLoadError] = useState<string | null>(null);
+
+  const [savedResources, setSavedResources] = useState<SavedResourcesMap>({});
+  const [savedResourcesLoading, setSavedResourcesLoading] = useState(false);
+  const [savedResourcesError, setSavedResourcesError] = useState<string | null>(null);
+
+  const [customTopics, setCustomTopics] = useState<CustomTopic[]>([]);
+  const [customTopicsLoading, setCustomTopicsLoading] = useState(false);
+  const [customTopicsError, setCustomTopicsError] = useState<string | null>(null);
+
+  const [checkIns, setCheckIns] = useState<SkillCheckIn[]>([]);
+  const [checkInsLoading, setCheckInsLoading] = useState(false);
+  const [checkInsError, setCheckInsError] = useState<string | null>(null);
+
+  const [entries, setEntries] = useState<ReflectionEntry[]>([]);
+  const [entriesLoading, setEntriesLoading] = useState(false);
+  const [entriesError, setEntriesError] = useState<string | null>(null);
+
+  const [trackedSkills, setTrackedSkills] = useState<TrackedSkillsMap>({});
+  const [trackedSkillsLoading, setTrackedSkillsLoading] = useState(false);
+  const [trackedSkillsError, setTrackedSkillsError] = useState<string | null>(null);
+
+  const [profileLinks, setProfileLinks] = useState<ProfileLinkRecord[]>([]);
+  const [profileLinksLoading, setProfileLinksLoading] = useState(false);
+  const [profileLinksError, setProfileLinksError] = useState<string | null>(null);
+
+  const [discussionPrefs, setDiscussionPrefs] = useState<DiscussionPreferences | null>(null);
+  const [discussionPrefsLoading, setDiscussionPrefsLoading] = useState(false);
+  const [discussionPrefsError, setDiscussionPrefsError] = useState<string | null>(null);
+
+  const [checklistItems, setChecklistItems] = useState<ExplorationChecklistItem[]>([]);
+  const [checklistLoading, setChecklistLoading] = useState(false);
+  const [checklistError, setChecklistError] = useState<string | null>(null);
+
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  // Verify initial Firestore connectivity on startup
+  useEffect(() => {
+    void testConnection();
+  }, []);
+
+  // Subscribe to Firebase Authentication readiness gate
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+      if (!nextUser) {
+        setProfile(null);
+        setProfileLoading(false);
+        setProfileLoadError(null);
+        setQuestionnaire(null);
+        setQuestionnaireLoading(false);
+        setQuestionnaireLoadError(null);
+        setSavedResources({});
+        setSavedResourcesLoading(false);
+        setSavedResourcesError(null);
+        setCustomTopics([]);
+        setCustomTopicsLoading(false);
+        setCustomTopicsError(null);
+        setCheckIns([]);
+        setCheckInsLoading(false);
+        setCheckInsError(null);
+        setEntries([]);
+        setEntriesLoading(false);
+        setEntriesError(null);
+        setTrackedSkills({});
+        setTrackedSkillsLoading(false);
+        setTrackedSkillsError(null);
+        setProfileLinks([]);
+        setProfileLinksLoading(false);
+        setProfileLinksError(null);
+        setDiscussionPrefs(null);
+        setDiscussionPrefsLoading(false);
+        setDiscussionPrefsError(null);
+        setChecklistItems([]);
+        setChecklistLoading(false);
+        setChecklistError(null);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const loadProfile = useCallback(async (uid: string): Promise<StudentProfile | null> => {
+    setProfileLoading(true);
+    setProfileLoadError(null);
+    try {
+      const loaded = await getStudentProfile(uid);
+      setProfile(loaded);
+      return loaded;
+    } catch (error) {
+      setProfileLoadError(
+        parseFriendlyError(
+          error,
+          'Could not load your saved profile right now. Check your connection and retry.',
+        ),
+      );
+      return null;
+    } finally {
+      setProfileLoading(false);
+    }
+  }, []);
+
+  const loadQuestionnaire = useCallback(
+    async (uid: string): Promise<StudentQuestionnaire | null> => {
+      setQuestionnaireLoading(true);
+      setQuestionnaireLoadError(null);
+      try {
+        const loaded = await getStudentQuestionnaire(uid);
+        setQuestionnaire(loaded);
+        return loaded;
+      } catch (error) {
+        setQuestionnaireLoadError(
+          parseFriendlyError(
+            error,
+            'Could not load your saved questionnaire answers right now. Check your connection and retry.',
+          ),
+        );
+        return null;
+      } finally {
+        setQuestionnaireLoading(false);
+      }
+    },
+    [],
+  );
+
+  const loadSavedResources = useCallback(async (uid: string): Promise<SavedResourcesMap> => {
+    setSavedResourcesLoading(true);
+    setSavedResourcesError(null);
+    try {
+      const loaded = await getSavedResourceStatuses(uid);
+      setSavedResources(loaded);
+      return loaded;
+    } catch (error) {
+      setSavedResourcesError(
+        parseFriendlyError(
+          error,
+          'Could not load your saved learning resources right now. Check your connection and retry.',
+        ),
+      );
+      return {};
+    } finally {
+      setSavedResourcesLoading(false);
+    }
+  }, []);
+
+  const handleSaveResourceStatus = useCallback(
+    async (
+      resource: LearningResource,
+      status: ResourcePlanStatus,
+      activityIdContext?: string,
+    ): Promise<void> => {
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid) {
+        throw new Error('Sign in first to save learning resources.');
+      }
+      const isExisting = Boolean(savedResources[resource.id]);
+      try {
+        const record = await saveResourceStatus(
+          currentUid,
+          resource,
+          status,
+          isExisting,
+          activityIdContext,
+        );
+        setSavedResources((prev) => ({ ...prev, [record.resourceId]: record }));
+      } catch (error) {
+        throw new Error(
+          parseFriendlyError(
+            error,
+            'Could not save this resource choice right now. Check your connection and try again.',
+          ),
+        );
+      }
+    },
+    [savedResources],
+  );
+
+  const handleRemoveResourceStatus = useCallback(async (resourceId: string): Promise<void> => {
+    const currentUid = auth.currentUser?.uid;
+    if (!currentUid) {
+      throw new Error('Sign in first to update saved learning resources.');
+    }
+    try {
+      await removeResourceStatus(currentUid, resourceId);
+      setSavedResources((prev) => {
+        const next = { ...prev };
+        delete next[resourceId];
+        return next;
+      });
+    } catch (error) {
+      throw new Error(
+        parseFriendlyError(
+          error,
+          'Could not remove this saved resource right now. Check your connection and try again.',
+        ),
+      );
+    }
+  }, []);
+
+  const loadCustomTopics = useCallback(async (uid: string): Promise<CustomTopic[]> => {
+    setCustomTopicsLoading(true);
+    setCustomTopicsError(null);
+    try {
+      const loaded = await getStudentCustomTopics(uid);
+      setCustomTopics(loaded);
+      return loaded;
+    } catch (error) {
+      setCustomTopicsError(
+        parseFriendlyError(
+          error,
+          'Could not load your student-added topics right now. Check your connection and retry.',
+        ),
+      );
+      return [];
+    } finally {
+      setCustomTopicsLoading(false);
+    }
+  }, []);
+
+  const handleCreateCustomTopic = useCallback(
+    async (fields: CustomTopicFields): Promise<CustomTopic> => {
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid) {
+        throw new Error('Sign in first to save a student-added topic.');
+      }
+      try {
+        const created = await createStudentCustomTopic(currentUid, fields);
+        setCustomTopics((prev) => [created, ...prev]);
+        return created;
+      } catch (error) {
+        throw new Error(
+          parseFriendlyError(
+            error,
+            'Could not save this topic right now. Check your connection and try again.',
+          ),
+        );
+      }
+    },
+    [],
+  );
+
+  const handleUpdateCustomTopic = useCallback(
+    async (topicId: string, fields: CustomTopicFields): Promise<CustomTopic> => {
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid) {
+        throw new Error('Sign in first to edit your saved topic.');
+      }
+      try {
+        const updated = await updateStudentCustomTopic(currentUid, topicId, fields);
+        setCustomTopics((prev) => prev.map((t) => (t.id === topicId ? updated : t)));
+        return updated;
+      } catch (error) {
+        throw new Error(
+          parseFriendlyError(
+            error,
+            'Could not save your topic changes right now. Check your connection and try again.',
+          ),
+        );
+      }
+    },
+    [],
+  );
+
+  const handleDeleteCustomTopic = useCallback(async (topicId: string): Promise<void> => {
+    const currentUid = auth.currentUser?.uid;
+    if (!currentUid) {
+      throw new Error('Sign in first to delete your saved topic.');
+    }
+    try {
+      await deleteStudentCustomTopic(currentUid, topicId);
+      setCustomTopics((prev) => prev.filter((t) => t.id !== topicId));
+    } catch (error) {
+      throw new Error(
+        parseFriendlyError(
+          error,
+          'Could not delete this topic right now. Check your connection and try again.',
+        ),
+      );
+    }
+  }, []);
+
+  const loadCheckIns = useCallback(async (uid: string): Promise<SkillCheckIn[]> => {
+    setCheckInsLoading(true);
+    setCheckInsError(null);
+    try {
+      const loaded = await getStudentCheckIns(uid);
+      setCheckIns(loaded);
+      return loaded;
+    } catch (error) {
+      setCheckInsError(
+        parseFriendlyError(
+          error,
+          'Could not load your saved check-ins right now. Check your connection and retry.',
+        ),
+      );
+      return [];
+    } finally {
+      setCheckInsLoading(false);
+    }
+  }, []);
+
+  const handleCreateCheckIn = useCallback(
+    async (target: CheckInSkillTarget, fields: SkillCheckInFields): Promise<SkillCheckIn> => {
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid) {
+        throw new Error('Sign in first to save a check-in.');
+      }
+      try {
+        const created = await createStudentCheckIn(currentUid, target, fields);
+        setCheckIns((prev) => [created, ...prev]);
+        return created;
+      } catch (error) {
+        throw new Error(
+          parseFriendlyError(
+            error,
+            'Could not save your check-in right now. Check your connection and retry.',
+          ),
+        );
+      }
+    },
+    [],
+  );
+
+  const handleUpdateCheckIn = useCallback(
+    async (checkInId: string, fields: SkillCheckInFields): Promise<SkillCheckIn> => {
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid) {
+        throw new Error('Sign in first to edit your check-in.');
+      }
+      try {
+        const updated = await updateStudentCheckIn(currentUid, checkInId, fields);
+        setCheckIns((prev) => prev.map((c) => (c.id === checkInId ? updated : c)));
+        return updated;
+      } catch (error) {
+        throw new Error(
+          parseFriendlyError(
+            error,
+            'Could not save your check-in changes right now. Check your connection and retry.',
+          ),
+        );
+      }
+    },
+    [],
+  );
+
+  const handleDeleteCheckIn = useCallback(async (checkInId: string): Promise<void> => {
+    const currentUid = auth.currentUser?.uid;
+    if (!currentUid) {
+      throw new Error('Sign in first to delete your check-in.');
+    }
+    try {
+      await deleteStudentCheckIn(currentUid, checkInId);
+      setCheckIns((prev) => prev.filter((c) => c.id !== checkInId));
+    } catch (error) {
+      throw new Error(
+        parseFriendlyError(
+          error,
+          'Could not delete this check-in right now. Check your connection and retry.',
+        ),
+      );
+    }
+  }, []);
+
+  const loadEntries = useCallback(async (uid: string): Promise<ReflectionEntry[]> => {
+    setEntriesLoading(true);
+    setEntriesError(null);
+    try {
+      const loaded = await listUserEntries(uid);
+      setEntries(loaded);
+      return loaded;
+    } catch (error) {
+      setEntriesError(
+        parseFriendlyError(
+          error,
+          'Could not load your saved activity entries right now. Check your connection and retry.',
+        ),
+      );
+      return [];
+    } finally {
+      setEntriesLoading(false);
+    }
+  }, []);
+
+  const handleSaveActivityEntry = useCallback(
+    async (params: {
+      activity: ExampleActivity;
+      pathInfo: ExplorationPath;
+      fields: ReflectionFields;
+      status: EntryStatus;
+      existingEntry: ReflectionEntry | null;
+    }): Promise<string> => {
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid) {
+        throw new Error('Sign in first to save an activity reflection.');
+      }
+      try {
+        const entryId = await saveActivityEntry({
+          uid: currentUid,
+          ...params,
+        });
+        await loadEntries(currentUid);
+        return entryId;
+      } catch (error) {
+        throw new Error(
+          parseFriendlyError(
+            error,
+            'Could not save your reflection right now. Check your connection and retry.',
+          ),
+        );
+      }
+    },
+    [loadEntries],
+  );
+
+  const handleDeleteEntry = useCallback(async (entryId: string): Promise<void> => {
+    const currentUid = auth.currentUser?.uid;
+    if (!currentUid) {
+      throw new Error('Sign in first to delete your activity entry.');
+    }
+    try {
+      await deleteSingleEntry(currentUid, entryId);
+      setEntries((prev) => prev.filter((e) => e.id !== entryId));
+    } catch (error) {
+      throw new Error(
+        parseFriendlyError(
+          error,
+          'Could not delete this activity entry right now. Check your connection and retry.',
+        ),
+      );
+    }
+  }, []);
+
+  const loadTrackedSkills = useCallback(async (uid: string): Promise<TrackedSkillsMap> => {
+    setTrackedSkillsLoading(true);
+    setTrackedSkillsError(null);
+    try {
+      const loaded = await getStudentTrackedSkills(uid);
+      setTrackedSkills(loaded);
+      return loaded;
+    } catch (error) {
+      setTrackedSkillsError(
+        parseFriendlyError(
+          error,
+          'Could not load your active and paused skill status right now. Check your connection and retry.',
+        ),
+      );
+      return {};
+    } finally {
+      setTrackedSkillsLoading(false);
+    }
+  }, []);
+
+  const handleSetSkillTrackingStatus = useCallback(
+    async (target: CheckInSkillTarget, status: SkillTrackingStatus): Promise<void> => {
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid) {
+        throw new Error('Sign in first to update skill tracking status.');
+      }
+      try {
+        const existing = trackedSkills[target.skillKey];
+        const saved = await setStudentSkillTrackingStatus(currentUid, target, status, existing);
+        setTrackedSkills((prev) => ({ ...prev, [saved.skillKey]: saved }));
+      } catch (error) {
+        throw new Error(
+          parseFriendlyError(
+            error,
+            'Could not update tracking status right now. Check your connection and retry.',
+          ),
+        );
+      }
+    },
+    [trackedSkills],
+  );
+
+  const loadProfileLinks = useCallback(async (uid: string): Promise<ProfileLinkRecord[]> => {
+    setProfileLinksLoading(true);
+    setProfileLinksError(null);
+    try {
+      const loaded = await getOwnProfileLinks(uid);
+      setProfileLinks(loaded);
+      return loaded;
+    } catch (error) {
+      setProfileLinksError(
+        parseFriendlyError(
+          error,
+          'Could not load your saved profile links right now. Check your connection and retry.',
+        ),
+      );
+      return [];
+    } finally {
+      setProfileLinksLoading(false);
+    }
+  }, []);
+
+  const handleSaveProfileLink = useCallback(
+    async (
+      fields: ProfileLinkFields,
+      existingRecord: ProfileLinkRecord | undefined,
+    ): Promise<ProfileLinkRecord> => {
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid) {
+        throw new Error('Sign in first to save a profile link.');
+      }
+      try {
+        const saved = await saveProfileLink(currentUid, fields, existingRecord);
+        setProfileLinks((prev) => {
+          const filtered = prev.filter((item) => item.platform !== saved.platform);
+          return [...filtered, saved].sort(
+            (a, b) => PLATFORM_ORDER.indexOf(a.platform) - PLATFORM_ORDER.indexOf(b.platform),
+          );
+        });
+        return saved;
+      } catch (error) {
+        throw new Error(
+          parseFriendlyError(
+            error,
+            'Could not save this profile link right now. Check your connection and retry.',
+          ),
+        );
+      }
+    },
+    [],
+  );
+
+  const handleDeleteProfileLink = useCallback(
+    async (linkId: ProfileLinkPlatform): Promise<void> => {
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid) {
+        throw new Error('Sign in first to remove a profile link.');
+      }
+      try {
+        await deleteProfileLink(currentUid, linkId);
+        setProfileLinks((prev) => prev.filter((item) => item.platform !== linkId));
+      } catch (error) {
+        throw new Error(
+          parseFriendlyError(
+            error,
+            'Could not remove this profile link right now. Check your connection and retry.',
+          ),
+        );
+      }
+    },
+    [],
+  );
+
+  const loadDiscussionPrefs = useCallback(async (uid: string): Promise<DiscussionPreferences | null> => {
+    setDiscussionPrefsLoading(true);
+    setDiscussionPrefsError(null);
+    try {
+      const loaded = await getDiscussionPreferences(uid);
+      setDiscussionPrefs(loaded);
+      return loaded;
+    } catch (error) {
+      setDiscussionPrefsError(
+        parseFriendlyError(
+          error,
+          'Could not load your saved discussion preferences right now. Check your connection and retry.',
+        ),
+      );
+      return null;
+    } finally {
+      setDiscussionPrefsLoading(false);
+    }
+  }, []);
+
+  const handleSaveDiscussionPrefs = useCallback(
+    async (fields: DiscussionPreferencesFields): Promise<DiscussionPreferences> => {
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid) {
+        throw new Error('Sign in first to save discussion preferences.');
+      }
+      try {
+        const saved = await saveDiscussionPreferences(currentUid, fields, discussionPrefs);
+        setDiscussionPrefs(saved);
+        return saved;
+      } catch (error) {
+        throw new Error(
+          parseFriendlyError(
+            error,
+            'Could not save your discussion preferences right now. Check your connection and retry.',
+          ),
+        );
+      }
+    },
+    [discussionPrefs],
+  );
+
+  const handleDeleteDiscussionPrefs = useCallback(async (): Promise<void> => {
+    const currentUid = auth.currentUser?.uid;
+    if (!currentUid) {
+      throw new Error('Sign in first to delete discussion preferences.');
+    }
+    try {
+      await deleteDiscussionPreferences(currentUid);
+      setDiscussionPrefs(null);
+    } catch (error) {
+      throw new Error(
+        parseFriendlyError(
+          error,
+          'Could not delete your discussion preferences right now. Check your connection and retry.',
+        ),
+      );
+    }
+  }, []);
+
+  const loadChecklist = useCallback(async (uid: string): Promise<ExplorationChecklistItem[]> => {
+    setChecklistLoading(true);
+    setChecklistError(null);
+    try {
+      const loaded = await getUserExplorationChecklist(uid);
+      setChecklistItems(loaded);
+      return loaded;
+    } catch (error) {
+      setChecklistError(
+        parseFriendlyError(
+          error,
+          'Could not load your Active Learnings right now. Check your connection and retry.',
+        ),
+      );
+      return [];
+    } finally {
+      setChecklistLoading(false);
+    }
+  }, []);
+
+  const handleAddToChecklist = useCallback(
+    async (params: {
+      topicType: ExplorationChecklistTopicType;
+      topicId: string;
+      chosenTitle: string;
+      status?: ExplorationChecklistStatus;
+    }): Promise<{ item: ExplorationChecklistItem; alreadyExists: boolean }> => {
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid) {
+        throw new Error('Sign in first to add this topic to your checklist.');
+      }
+      try {
+        const result = await addTopicToExplorationChecklist(currentUid, params);
+        setChecklistItems((prev) => {
+          const existsInState = prev.some((x) => x.itemId === result.item.itemId);
+          return existsInState ? prev : [result.item, ...prev];
+        });
+        return result;
+      } catch (error) {
+        throw new Error(
+          parseFriendlyError(
+            error,
+            'Could not save this topic to your checklist right now. Check your connection and try again.',
+          ),
+        );
+      }
+    },
+    [],
+  );
+
+  const handleUpdateChecklistStatus = useCallback(
+    async (itemId: string, status: ExplorationChecklistStatus): Promise<void> => {
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid) {
+        throw new Error('Sign in first to update your checklist status.');
+      }
+      try {
+        const updated = await updateExplorationChecklistItem(currentUid, itemId, { status });
+        setChecklistItems((prev) =>
+          prev.map((item) => (item.itemId === itemId ? updated : item)),
+        );
+      } catch (error) {
+        throw new Error(
+          parseFriendlyError(
+            error,
+            'Could not update checklist status right now. Check your connection and try again.',
+          ),
+        );
+      }
+    },
+    [],
+  );
+
+  const handleRemoveChecklistItem = useCallback(async (itemId: string): Promise<void> => {
+    const currentUid = auth.currentUser?.uid;
+    if (!currentUid) {
+      throw new Error('Sign in first to remove a topic from your checklist.');
+    }
+    try {
+      await removeExplorationChecklistItem(currentUid, itemId);
+      setChecklistItems((prev) => prev.filter((item) => item.itemId !== itemId));
+    } catch (error) {
+      throw new Error(
+        parseFriendlyError(
+          error,
+          'Could not remove this topic from your checklist right now. Check your connection and try again.',
+        ),
+      );
+    }
+  }, []);
+
+  // Load returning student's profile, questionnaire, saved learning resources, custom topics, check-ins, entries, tracking status, profile links, discussion preferences, and checklist
+  useEffect(() => {
+    if (!authReady || !user) return;
+    void loadProfile(user.uid);
+    void loadQuestionnaire(user.uid);
+    void loadSavedResources(user.uid);
+    void loadCustomTopics(user.uid);
+    void loadCheckIns(user.uid);
+    void loadEntries(user.uid);
+    void loadTrackedSkills(user.uid);
+    void loadProfileLinks(user.uid);
+    void loadDiscussionPrefs(user.uid);
+    void loadChecklist(user.uid);
+  }, [
+    authReady,
+    user,
+    loadProfile,
+    loadQuestionnaire,
+    loadSavedResources,
+    loadCustomTopics,
+    loadCheckIns,
+    loadEntries,
+    loadTrackedSkills,
+    loadProfileLinks,
+    loadDiscussionPrefs,
+    loadChecklist,
+  ]);
+
+  // Sync browser Back/Forward and manual hash edits
+  useEffect(() => {
+    const onHashChange = () => {
+      setView(hashToView(window.location.hash));
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const navigate = useCallback((nextView: AppView) => {
+    setSignOutError(null);
+    const nextHash = viewToHash(nextView);
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    } else {
+      setView(nextView);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
+  const handleAuthSuccess = useCallback(
+    async (isNewAccount: boolean) => {
+      const returnTo =
+        view.page === 'login' || view.page === 'signup' || view.page === 'signin'
+          ? view.returnTo
+          : undefined;
+      const currentUid = auth.currentUser?.uid;
+      if (!currentUid || isNewAccount) {
+        navigate({ page: 'profile-setup', isNewAccount, returnTo });
+        return;
+      }
+      const existingProfile = await loadProfile(currentUid);
+      if (existingProfile) {
+        navigate(returnTo ?? { page: 'exploration' });
+      } else {
+        navigate({ page: 'profile-setup', isNewAccount: false, returnTo });
+      }
+    },
+    [loadProfile, navigate, view],
+  );
+
+  const handleSignOut = useCallback(async () => {
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      await signOut(auth);
+      clearAllSessionDrafts();
+      clearAllSuggestionChoices();
+      setProfile(null);
+      setProfileLoadError(null);
+      setQuestionnaire(null);
+      setQuestionnaireLoadError(null);
+      setSavedResources({});
+      setSavedResourcesError(null);
+      setCustomTopics([]);
+      setCustomTopicsError(null);
+      setCheckIns([]);
+      setCheckInsError(null);
+      setEntries([]);
+      setEntriesError(null);
+      setTrackedSkills({});
+      setTrackedSkillsError(null);
+      setProfileLinks([]);
+      setProfileLinksError(null);
+      setDiscussionPrefs(null);
+      setDiscussionPrefsError(null);
+      setChecklistItems([]);
+      setChecklistError(null);
+      navigate({ page: 'exploration' });
+    } catch {
+      setSignOutError('Could not sign out right now. Check your connection and try again.');
+    } finally {
+      setSigningOut(false);
+    }
+  }, [navigate]);
+
+  return (
+    <div className="flex min-h-screen flex-col bg-canvas text-ink md:flex-row">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+      >
+        Skip to content
+      </a>
+
+      <WorkspaceNav
+        currentView={view}
+        user={user}
+        authReady={authReady}
+        hasProfile={profile !== null}
+        displayName={getAccountDisplayLabel(profile, user?.displayName)}
+        signingOut={signingOut}
+        onSignOut={handleSignOut}
+        onNavigate={navigate}
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <main id="main-content" className="flex-1">
+          {(view.page === 'exploration' || view.page === 'home') && (
+            <ExplorationView
+              user={user}
+              authReady={authReady}
+              profile={profile}
+              profileLoading={profileLoading}
+              questionnaire={questionnaire}
+              questionnaireLoading={questionnaireLoading}
+              customTopics={customTopics}
+              checkIns={checkIns}
+              checkInsLoading={checkInsLoading}
+              entries={entries}
+              entriesLoading={entriesLoading}
+              trackedSkills={trackedSkills}
+              trackedSkillsLoading={trackedSkillsLoading}
+              checklistItems={checklistItems}
+              checklistLoading={checklistLoading}
+              checklistError={checklistError}
+              onRetryChecklist={() => {
+                if (user) void loadChecklist(user.uid);
+              }}
+              onUpdateChecklistStatus={handleUpdateChecklistStatus}
+              onRemoveChecklistItem={handleRemoveChecklistItem}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'active-learnings' && (
+            <ActiveLearningsView
+              user={user}
+              authReady={authReady}
+              customTopics={customTopics}
+              checklistItems={checklistItems}
+              checklistLoading={checklistLoading}
+              checklistError={checklistError}
+              onRetryChecklist={() => {
+                if (user) void loadChecklist(user.uid);
+              }}
+              onUpdateChecklistStatus={handleUpdateChecklistStatus}
+              onRemoveChecklistItem={handleRemoveChecklistItem}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'paths' && (
+            <PathsIndexView
+              selectedFilter={view.pathFilter ?? 'all'}
+              onFilterChange={(pathFilter) => navigate({ page: 'paths', pathFilter })}
+              user={user}
+              authReady={authReady}
+              hasProfile={profile !== null}
+              customTopics={customTopics}
+              customTopicsLoading={customTopicsLoading}
+              customTopicsError={customTopicsError}
+              onRetryCustomTopics={() => {
+                if (user) void loadCustomTopics(user.uid);
+              }}
+              onCreateCustomTopic={handleCreateCustomTopic}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'catalog-topic' && (
+            <CatalogTopicDetailView
+              catalogTopicId={view.catalogTopicId}
+              scrollToResources={view.scrollToResources}
+              user={user}
+              authReady={authReady}
+              hasProfile={profile !== null}
+              savedResources={savedResources}
+              savedResourcesLoading={savedResourcesLoading}
+              savedResourcesError={savedResourcesError}
+              onRetrySavedResources={() => {
+                if (user) void loadSavedResources(user.uid);
+              }}
+              onSaveResourceStatus={handleSaveResourceStatus}
+              onRemoveResourceStatus={handleRemoveResourceStatus}
+              checklistItems={checklistItems}
+              checklistLoading={checklistLoading}
+              onAddToChecklist={handleAddToChecklist}
+              onUpdateChecklistStatus={handleUpdateChecklistStatus}
+              onRemoveChecklistItem={handleRemoveChecklistItem}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'topic' && (
+            <CustomTopicDetailView
+              topicId={view.topicId}
+              scrollToResources={view.scrollToResources}
+              user={user}
+              authReady={authReady}
+              hasProfile={profile !== null}
+              customTopics={customTopics}
+              customTopicsLoading={customTopicsLoading}
+              checkIns={checkIns}
+              checklistItems={checklistItems}
+              checklistLoading={checklistLoading}
+              onAddToChecklist={handleAddToChecklist}
+              onUpdateChecklistStatus={handleUpdateChecklistStatus}
+              onRemoveChecklistItem={handleRemoveChecklistItem}
+              onUpdateTopic={handleUpdateCustomTopic}
+              onDeleteTopic={handleDeleteCustomTopic}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'path' && (
+            <PathDetailView
+              pathId={view.pathId}
+              user={user}
+              authReady={authReady}
+              hasProfile={profile !== null}
+              savedResources={savedResources}
+              savedResourcesLoading={savedResourcesLoading}
+              savedResourcesError={savedResourcesError}
+              checkIns={checkIns}
+              onRetrySavedResources={() => {
+                if (user) void loadSavedResources(user.uid);
+              }}
+              onSaveResourceStatus={handleSaveResourceStatus}
+              onRemoveResourceStatus={handleRemoveResourceStatus}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'activity' && (
+            <ActivityView
+              activityId={view.activityId}
+              user={user}
+              authReady={authReady}
+              hasProfile={profile !== null}
+              savedResources={savedResources}
+              savedResourcesLoading={savedResourcesLoading}
+              savedResourcesError={savedResourcesError}
+              onRetrySavedResources={() => {
+                if (user) void loadSavedResources(user.uid);
+              }}
+              onSaveResourceStatus={handleSaveResourceStatus}
+              onRemoveResourceStatus={handleRemoveResourceStatus}
+              entries={entries}
+              entriesLoading={entriesLoading}
+              entriesError={entriesError}
+              onRetryEntries={() => {
+                if (user) void loadEntries(user.uid);
+              }}
+              onSaveActivityEntry={handleSaveActivityEntry}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'check-ins' && (
+            <CheckInsView
+              initialSkillKey={view.skillKey}
+              user={user}
+              authReady={authReady}
+              profile={profile}
+              customTopics={customTopics}
+              checkIns={checkIns}
+              checkInsLoading={checkInsLoading}
+              checkInsError={checkInsError}
+              onRetryLoad={() => {
+                if (user) void loadCheckIns(user.uid);
+              }}
+              onCreateCheckIn={handleCreateCheckIn}
+              onUpdateCheckIn={handleUpdateCheckIn}
+              onDeleteCheckIn={handleDeleteCheckIn}
+              onSelectSkillKey={(skillKey) => {
+                const nextHash = viewToHash({ page: 'check-ins', skillKey });
+                if (window.location.hash !== nextHash) {
+                  window.history.replaceState(null, '', nextHash);
+                }
+              }}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'history' && (
+            <LearningHistoryView
+              initialSkillKey={view.skillKey}
+              user={user}
+              authReady={authReady}
+              profile={profile}
+              customTopics={customTopics}
+              checkIns={checkIns}
+              checkInsLoading={checkInsLoading}
+              checkInsError={checkInsError}
+              entries={entries}
+              entriesLoading={entriesLoading}
+              entriesError={entriesError}
+              trackedSkills={trackedSkills}
+              trackedSkillsLoading={trackedSkillsLoading}
+              trackedSkillsError={trackedSkillsError}
+              onRetryAll={() => {
+                if (!user) return;
+                void loadCheckIns(user.uid);
+                void loadEntries(user.uid);
+                void loadTrackedSkills(user.uid);
+              }}
+              onSetTrackingStatus={handleSetSkillTrackingStatus}
+              onDeleteCheckIn={handleDeleteCheckIn}
+              onDeleteEntry={handleDeleteEntry}
+              onSelectSkillKey={(skillKey) => {
+                const nextHash = viewToHash({ page: 'history', skillKey });
+                if (window.location.hash !== nextHash) {
+                  window.history.replaceState(null, '', nextHash);
+                }
+              }}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'connect' && (
+            <ConnectPeopleView
+              initialSkillKey={view.skillKey}
+              user={user}
+              authReady={authReady}
+              profile={profile}
+              customTopics={customTopics}
+              checkIns={checkIns}
+              profileLinks={profileLinks}
+              profileLinksLoading={profileLinksLoading}
+              profileLinksError={profileLinksError}
+              onRetryProfileLinks={() => {
+                if (user) void loadProfileLinks(user.uid);
+              }}
+              onSaveProfileLink={handleSaveProfileLink}
+              onDeleteProfileLink={handleDeleteProfileLink}
+              onSelectSkillKey={(skillKey) => {
+                const nextHash = viewToHash({ page: 'connect', skillKey });
+                if (window.location.hash !== nextHash) {
+                  window.history.replaceState(null, '', nextHash);
+                }
+              }}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'discussions' && (
+            <DiscussionsView
+              user={user}
+              authReady={authReady}
+              profile={profile}
+              checkIns={checkIns}
+              checkInsLoading={checkInsLoading}
+              profileLinks={profileLinks}
+              discussionPrefs={discussionPrefs}
+              discussionPrefsLoading={discussionPrefsLoading}
+              discussionPrefsError={discussionPrefsError}
+              onRetryDiscussionPrefs={() => {
+                if (user) void loadDiscussionPrefs(user.uid);
+              }}
+              onSaveDiscussionPrefs={handleSaveDiscussionPrefs}
+              onDeleteDiscussionPrefs={handleDeleteDiscussionPrefs}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'entry' && (
+            <EntryView
+              entry={entries.find((e) => e.id === view.entryId) ?? null}
+              user={user}
+              onDirtyChange={() => {
+                /* Drafts persist automatically in sessionStorage */
+              }}
+              onUpdated={async () => {
+                if (user) await loadEntries(user.uid);
+              }}
+              onDeleted={async () => {
+                if (user) await loadEntries(user.uid);
+                navigate({ page: 'history' });
+              }}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'journal' && <JournalView onNavigate={navigate} />}
+
+          {view.page === 'how-it-works' && <HowItWorksView onNavigate={navigate} />}
+
+          {(view.page === 'login' || view.page === 'signin') && (
+            <AuthView
+              initialMode="login"
+              onModeChange={(nextMode) =>
+                navigate({
+                  page: nextMode === 'signup' ? 'signup' : 'login',
+                  returnTo: view.returnTo,
+                })
+              }
+              onSuccess={handleAuthSuccess}
+              onCancel={() => navigate(view.returnTo ?? { page: 'paths', pathFilter: 'all' })}
+            />
+          )}
+
+          {view.page === 'signup' && (
+            <AuthView
+              initialMode="signup"
+              onModeChange={(nextMode) =>
+                navigate({
+                  page: nextMode === 'signup' ? 'signup' : 'login',
+                  returnTo: view.returnTo,
+                })
+              }
+              onSuccess={handleAuthSuccess}
+              onCancel={() => navigate(view.returnTo ?? { page: 'paths', pathFilter: 'all' })}
+            />
+          )}
+
+          {view.page === 'profile-setup' && (
+            <ProfileSetupView
+              user={user}
+              authReady={authReady}
+              profile={profile}
+              profileLoading={profileLoading}
+              profileLoadError={profileLoadError}
+              returnTo={view.returnTo}
+              onRetryLoad={() => {
+                if (user) void loadProfile(user.uid);
+              }}
+              onProfileSaved={(saved, isNewProfile) => {
+                setProfile(saved);
+                if (view.returnTo) {
+                  navigate(view.returnTo);
+                  return;
+                }
+                if (isNewProfile) {
+                  navigate({ page: 'questionnaire', fromProfileSetup: true });
+                }
+              }}
+              onSignOut={handleSignOut}
+              signingOut={signingOut}
+              signOutError={signOutError}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'questionnaire' && (
+            <QuestionnaireView
+              user={user}
+              authReady={authReady}
+              profile={profile}
+              profileLoading={profileLoading}
+              profileLoadError={profileLoadError}
+              onRetryProfileLoad={() => {
+                if (user) void loadProfile(user.uid);
+              }}
+              onProfileSaved={(saved) => setProfile(saved)}
+              questionnaire={questionnaire}
+              questionnaireLoading={questionnaireLoading}
+              questionnaireLoadError={questionnaireLoadError}
+              onRetryQuestionnaireLoad={() => {
+                if (user) void loadQuestionnaire(user.uid);
+              }}
+              onQuestionnaireSaved={(saved) => setQuestionnaire(saved)}
+              fromProfileSetup={view.fromProfileSetup}
+              onSignOut={handleSignOut}
+              signingOut={signingOut}
+              signOutError={signOutError}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'suggestions' && (
+            <SuggestionsView
+              user={user}
+              authReady={authReady}
+              profile={profile}
+              profileLoading={profileLoading}
+              profileLoadError={profileLoadError}
+              onRetryProfileLoad={() => {
+                if (user) void loadProfile(user.uid);
+              }}
+              questionnaire={questionnaire}
+              questionnaireLoading={questionnaireLoading}
+              questionnaireLoadError={questionnaireLoadError}
+              onRetryQuestionnaireLoad={() => {
+                if (user) void loadQuestionnaire(user.uid);
+              }}
+              savedResources={savedResources}
+              savedResourcesLoading={savedResourcesLoading}
+              savedResourcesError={savedResourcesError}
+              onRetrySavedResources={() => {
+                if (user) void loadSavedResources(user.uid);
+              }}
+              onSaveResourceStatus={handleSaveResourceStatus}
+              onRemoveResourceStatus={handleRemoveResourceStatus}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'account' && (
+            <AccountView
+              user={user}
+              authReady={authReady}
+              profile={profile}
+              profileLoading={profileLoading}
+              questionnaire={questionnaire}
+              questionnaireLoading={questionnaireLoading}
+              savedResources={savedResources}
+              savedResourcesLoading={savedResourcesLoading}
+              customTopics={customTopics}
+              customTopicsLoading={customTopicsLoading}
+              checkIns={checkIns}
+              checkInsLoading={checkInsLoading}
+              profileLinks={profileLinks}
+              profileLinksLoading={profileLinksLoading}
+              signingOut={signingOut}
+              signOutError={signOutError}
+              onSignOut={handleSignOut}
+              onNavigate={navigate}
+            />
+          )}
+        </main>
+
+        <footer className="mt-14 border-t border-border-hairline bg-canvas">
+          <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-6 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+            <p>
+              <span className="font-semibold text-ink">{WORKING_TITLE}</span> · {PRODUCT_SUBTITLE}{' '}
+              · Saved privately per student account
+            </p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <button
+                type="button"
+                onClick={() => navigate({ page: 'exploration' })}
+                className="inline-flex min-h-[44px] items-center hover:text-ink hover:underline hover:underline-offset-4 sm:min-h-[36px]"
+              >
+                My exploration
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate({ page: 'active-learnings' })}
+                className="inline-flex min-h-[44px] items-center hover:text-ink hover:underline hover:underline-offset-4 sm:min-h-[36px]"
+              >
+                Active Learnings
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate({ page: 'paths', pathFilter: 'all' })}
+                className="inline-flex min-h-[44px] items-center hover:text-ink hover:underline hover:underline-offset-4 sm:min-h-[36px]"
+              >
+                Exploring paths
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate({ page: 'journal' })}
+                className="inline-flex min-h-[44px] items-center hover:text-ink hover:underline hover:underline-offset-4 sm:min-h-[36px]"
+              >
+                My journal
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate({ page: 'how-it-works' })}
+                className="inline-flex min-h-[44px] items-center hover:text-ink hover:underline hover:underline-offset-4 sm:min-h-[36px]"
+              >
+                How it works
+              </button>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppContent />
+    </ErrorBoundary>
+  );
+}
