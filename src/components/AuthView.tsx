@@ -8,7 +8,7 @@ import {
   signInWithPopup,
   updateProfile,
 } from 'firebase/auth';
-import { AlertCircle, ArrowLeft, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { COPY } from '../data/catalog';
 import { auth, googleProvider } from '../lib/firebase';
 
@@ -309,21 +309,6 @@ export function AuthView({ initialMode, onModeChange, onSuccess, onCancel }: Aut
               <div className="h-px flex-1 bg-border-hairline" />
               <span>or use email and password</span>
               <div className="h-px flex-1 bg-border-hairline" />
-            </div>
-
-            <div className="mb-4 rounded-md border border-caution/30 bg-caution-soft p-3 text-xs leading-relaxed text-ink">
-              <p className="flex items-start gap-2">
-                <AlertCircle
-                  className="mt-0.5 h-4 w-4 shrink-0 text-caution"
-                  strokeWidth={1.75}
-                />
-                <span>
-                  <strong className="text-caution">Email/password is currently disabled</strong> in
-                  the connected Firebase project. Use <strong>Continue with Google</strong> now, or
-                  enable <strong>Email/Password</strong> in Firebase Console → Authentication →
-                  Sign-in method.
-                </span>
-              </p>
             </div>
           </>
         )}
