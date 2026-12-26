@@ -360,36 +360,6 @@ export interface ProfileLinkRecord extends ProfileLinkFields {
   updatedAt: Timestamp | null;
 }
 
-export interface DiscussionPreferencesFields {
-  optedIn: boolean;
-  discussionAlias: string;
-  selectedSkillKeys: string[];
-  shareDisplayName: boolean;
-  shareCourseAndYear: boolean;
-  shareSignedInProfileLinks: boolean;
-}
-
-export interface DiscussionPreferences extends DiscussionPreferencesFields {
-  userId: string;
-  createdAt: Timestamp | null;
-  updatedAt: Timestamp | null;
-}
-
-export interface DiscussionEligibilitySummary {
-  requiredDays: number;
-  requiredWeeks: number;
-  requiredCheckIns: number;
-  accountCreatedAtIso: string | null;
-  accountAgeDays: number;
-  accountAgeWeeks: number;
-  daysRemaining: number;
-  checkInCount: number;
-  checkInsRemaining: number;
-  meetsAccountAge: boolean;
-  meetsCheckInCount: boolean;
-  isEligible: boolean;
-}
-
 export type ExplorationChecklistTopicType = 'catalog-topic' | 'custom-topic';
 
 export type ExplorationChecklistStatus = 'exploring' | 'paused' | 'finished';
@@ -425,7 +395,6 @@ export type AppView =
   | { page: 'check-ins'; skillKey?: string }
   | { page: 'history'; skillKey?: string }
   | { page: 'connect'; skillKey?: string }
-  | { page: 'discussions' }
   | { page: 'journal' }
   | { page: 'entry'; entryId: string }
   | { page: 'login'; returnTo?: AppView }

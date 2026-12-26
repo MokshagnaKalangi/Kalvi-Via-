@@ -11,7 +11,6 @@ import {
   Loader2,
   LogOut,
   Menu,
-  MessageSquare,
   Shield,
   Users,
   X,
@@ -83,7 +82,6 @@ export function WorkspaceNav({
   const isCheckInsActive = currentView.page === 'check-ins';
   const isHistoryActive = currentView.page === 'history' || currentView.page === 'entry';
   const isConnectActive = currentView.page === 'connect';
-  const isDiscussionsActive = currentView.page === 'discussions';
   const isJournalActive = currentView.page === 'journal';
   const isHowItWorksActive = currentView.page === 'how-it-works';
   const isAccountActive = currentView.page === 'account';
@@ -142,14 +140,6 @@ export function WorkspaceNav({
       icon: Users,
       view: { page: 'connect' },
       isActive: isConnectActive,
-    },
-    {
-      id: 'discussions',
-      label: 'Student discussions',
-      sublabel: '8 wks · 6 check-ins',
-      icon: MessageSquare,
-      view: { page: 'discussions' },
-      isActive: isDiscussionsActive,
     },
     {
       id: 'journal',

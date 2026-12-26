@@ -8,7 +8,6 @@ import { CatalogTopicDetailView } from './components/CatalogTopicDetailView';
 import { CheckInsView } from './components/CheckInsView';
 import { ConnectPeopleView } from './components/ConnectPeopleView';
 import { CustomTopicDetailView } from './components/CustomTopicDetailView';
-import { DiscussionsView } from './components/DiscussionsView';
 import { EntryView } from './components/EntryView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExplorationView } from './components/ExplorationView';
@@ -33,11 +32,6 @@ import {
   getStudentCustomTopics,
   updateStudentCustomTopic,
 } from './lib/customTopics';
-import {
-  deleteDiscussionPreferences,
-  getDiscussionPreferences,
-  saveDiscussionPreferences,
-} from './lib/discussions';
 import { deleteSingleEntry, listUserEntries, saveActivityEntry } from './lib/entries';
 import {
   addTopicToExplorationChecklist,
@@ -73,8 +67,6 @@ import type {
   CheckInSkillTarget,
   CustomTopic,
   CustomTopicFields,
-  DiscussionPreferences,
-  DiscussionPreferencesFields,
   EntryStatus,
   ExampleActivity,
   ExplorationChecklistItem,
@@ -132,10 +124,6 @@ function AppContent() {
   const [profileLinksLoading, setProfileLinksLoading] = useState(false);
   const [profileLinksError, setProfileLinksError] = useState<string | null>(null);
 
-  const [discussionPrefs, setDiscussionPrefs] = useState<DiscussionPreferences | null>(null);
-  const [discussionPrefsLoading, setDiscussionPrefsLoading] = useState(false);
-  const [discussionPrefsError, setDiscussionPrefsError] = useState<string | null>(null);
-
   const [checklistItems, setChecklistItems] = useState<ExplorationChecklistItem[]>([]);
   const [checklistLoading, setChecklistLoading] = useState(false);
   const [checklistError, setChecklistError] = useState<string | null>(null);
@@ -178,9 +166,6 @@ function AppContent() {
         setProfileLinks([]);
         setProfileLinksLoading(false);
         setProfileLinksError(null);
-        setDiscussionPrefs(null);
-        setDiscussionPrefsLoading(false);
-        setDiscussionPrefsError(null);
         setChecklistItems([]);
         setChecklistLoading(false);
         setChecklistError(null);
@@ -652,66 +637,6 @@ function AppContent() {
     [],
   );
 
-  const loadDiscussionPrefs = useCallback(async (uid: string): Promise<DiscussionPreferences | null> => {
-    setDiscussionPrefsLoading(true);
-    setDiscussionPrefsError(null);
-    try {
-      const loaded = await getDiscussionPreferences(uid);
-      setDiscussionPrefs(loaded);
-      return loaded;
-    } catch (error) {
-      setDiscussionPrefsError(
-        parseFriendlyError(
-          error,
-          'Could not load your saved discussion preferences right now. Check your connection and retry.',
-        ),
-      );
-      return null;
-    } finally {
-      setDiscussionPrefsLoading(false);
-    }
-  }, []);
-
-  const handleSaveDiscussionPrefs = useCallback(
-    async (fields: DiscussionPreferencesFields): Promise<DiscussionPreferences> => {
-      const currentUid = auth.currentUser?.uid;
-      if (!currentUid) {
-        throw new Error('Sign in first to save discussion preferences.');
-      }
-      try {
-        const saved = await saveDiscussionPreferences(currentUid, fields, discussionPrefs);
-        setDiscussionPrefs(saved);
-        return saved;
-      } catch (error) {
-        throw new Error(
-          parseFriendlyError(
-            error,
-            'Could not save your discussion preferences right now. Check your connection and retry.',
-          ),
-        );
-      }
-    },
-    [discussionPrefs],
-  );
-
-  const handleDeleteDiscussionPrefs = useCallback(async (): Promise<void> => {
-    const currentUid = auth.currentUser?.uid;
-    if (!currentUid) {
-      throw new Error('Sign in first to delete discussion preferences.');
-    }
-    try {
-      await deleteDiscussionPreferences(currentUid);
-      setDiscussionPrefs(null);
-    } catch (error) {
-      throw new Error(
-        parseFriendlyError(
-          error,
-          'Could not delete your discussion preferences right now. Check your connection and retry.',
-        ),
-      );
-    }
-  }, []);
-
   const loadChecklist = useCallback(async (uid: string): Promise<ExplorationChecklistItem[]> => {
     setChecklistLoading(true);
     setChecklistError(null);
@@ -803,7 +728,7 @@ function AppContent() {
     }
   }, []);
 
-  // Load returning student's profile, questionnaire, saved learning resources, custom topics, check-ins, entries, tracking status, profile links, discussion preferences, and checklist
+  // Load returning student's profile, questionnaire, saved learning resources, custom topics, check-ins, entries, tracking status, profile links, and checklist
   useEffect(() => {
     if (!authReady || !user) return;
     void loadProfile(user.uid);
@@ -814,7 +739,6 @@ function AppContent() {
     void loadEntries(user.uid);
     void loadTrackedSkills(user.uid);
     void loadProfileLinks(user.uid);
-    void loadDiscussionPrefs(user.uid);
     void loadChecklist(user.uid);
   }, [
     authReady,
@@ -827,7 +751,6 @@ function AppContent() {
     loadEntries,
     loadTrackedSkills,
     loadProfileLinks,
-    loadDiscussionPrefs,
     loadChecklist,
   ]);
 
@@ -896,8 +819,6 @@ function AppContent() {
       setTrackedSkillsError(null);
       setProfileLinks([]);
       setProfileLinksError(null);
-      setDiscussionPrefs(null);
-      setDiscussionPrefsError(null);
       setChecklistItems([]);
       setChecklistError(null);
       navigate({ page: 'exploration' });
@@ -1164,26 +1085,6 @@ function AppContent() {
                   window.history.replaceState(null, '', nextHash);
                 }
               }}
-              onNavigate={navigate}
-            />
-          )}
-
-          {view.page === 'discussions' && (
-            <DiscussionsView
-              user={user}
-              authReady={authReady}
-              profile={profile}
-              checkIns={checkIns}
-              checkInsLoading={checkInsLoading}
-              profileLinks={profileLinks}
-              discussionPrefs={discussionPrefs}
-              discussionPrefsLoading={discussionPrefsLoading}
-              discussionPrefsError={discussionPrefsError}
-              onRetryDiscussionPrefs={() => {
-                if (user) void loadDiscussionPrefs(user.uid);
-              }}
-              onSaveDiscussionPrefs={handleSaveDiscussionPrefs}
-              onDeleteDiscussionPrefs={handleDeleteDiscussionPrefs}
               onNavigate={navigate}
             />
           )}
