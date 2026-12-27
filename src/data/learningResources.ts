@@ -3,6 +3,7 @@ import { CATALOG_RESOURCES_BIO_TOOLS_EXT } from './catalogResourcesBioToolsExt';
 import { CATALOG_RESOURCES_CS_MATH } from './catalogResourcesCsMath';
 import { CATALOG_RESOURCES_ENG_SEC } from './catalogResourcesEngSec';
 import { CATALOG_RESOURCES_GAP_FILL } from './catalogResourcesGapFill';
+import { CATALOG_RESOURCES_ADDITIONS } from './catalogResourcesAdditions';
 
 export interface LearningResourceTypeMeta {
   id: LearningResourceType;
@@ -465,6 +466,7 @@ const ALL_RESOURCES: LearningResource[] = [
   ...CATALOG_RESOURCES_ENG_SEC,
   ...CATALOG_RESOURCES_BIO_TOOLS_EXT,
   ...CATALOG_RESOURCES_GAP_FILL,
+  ...CATALOG_RESOURCES_ADDITIONS,
 ];
 
 export function getResourceTypeLabel(resourceType: LearningResourceType): string {

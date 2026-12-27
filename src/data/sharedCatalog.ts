@@ -124,6 +124,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-ml-sklearn-guide',
       'cat-ml-google-crash-course',
       'cat-ml-kaggle-intro',
+      'cat-ml-neso',
     ],
   },
   {
@@ -273,6 +274,9 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-dsa-cp-algorithms',
       'cat-dsa-apna-college-cpp',
       'cat-dsa-hackerrank',
+      'cat-dsa-neetcode',
+      'cat-dsa-neso-ds',
+      'cat-dsa-neso-daa',
     ],
   },
   {
@@ -290,6 +294,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-oop-oracle-java',
       'cat-oop-mit-6005',
       'cat-oop-exercism-java',
+      'cat-oop-neso-cpp',
     ],
   },
   {
@@ -324,6 +329,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-os-ostep',
       'cat-os-mit-61810',
       'cat-os-xv6-lab',
+      'cat-os-neso',
     ],
   },
   {
@@ -341,6 +347,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-dbms-postgres-tutorial',
       'cat-dbms-mit-6830',
       'cat-dbms-sqlbolt',
+      'cat-dbms-neso',
     ],
   },
   {
@@ -358,6 +365,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-cn-systems-approach',
       'cat-cn-kurose-ross',
       'cat-cn-wireshark-docs',
+      'cat-cn-neso',
     ],
   },
   {
@@ -375,6 +383,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-ca-nand2tetris',
       'cat-ca-mit-6004',
       'cat-ca-nand2tetris-software',
+      'cat-ca-neso',
     ],
   },
   {
@@ -392,6 +401,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-comp-llvm-tutorial',
       'cat-comp-mit-6035',
       'cat-co-llvm-kaleidoscope',
+      'cat-comp-neso',
     ],
   },
   {
@@ -543,6 +553,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-emb-freertos-docs',
       'cat-emb-rust-book',
       'cat-es-stm32-yt',
+      'cat-emb-neso-mpmc',
     ],
   },
 
@@ -750,6 +761,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-ctrl-mit-6241j',
       'cat-ctrl-mit-2004',
       'cat-ctrl-python-control',
+      'cat-ctrl-neso',
     ],
   },
   {
@@ -832,6 +844,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
     verifiedResourceIds: [
       'cat-ee-mit-6002',
       'cat-ee-falstad',
+      'cat-ee-neso-nt',
     ],
   },
   {
@@ -849,6 +862,8 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-el-sparkfun-tutorials',
       'cat-el-mit-6012',
       'cat-el-tinkercad',
+      'cat-el-neso-analog',
+      'cat-el-neso-digital',
     ],
   },
   {
@@ -866,6 +881,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-sp-scipy-signal',
       'cat-sp-mit-6003',
       'cat-sp-dspguide',
+      'cat-sp-neso-signals',
     ],
   },
   {
@@ -903,6 +919,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-cry-pyca-docs',
       'cat-cry-boneh-shoup',
       'cat-cry-cryptohack',
+      'cat-cns-neso',
     ],
   },
   {
@@ -920,6 +937,7 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-ns-owasp-wstg',
       'cat-ns-mit-6858',
       'cat-ns-overthewire',
+      'cat-cns-neso',
     ],
   },
   {
@@ -1251,6 +1269,9 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-py-official-tutorial',
       'cat-py-fcc-video',
       'cat-py-hackerrank',
+      'cat-py-cwh-playlist',
+      'cat-py-bro-code',
+      'cat-py-neso',
     ],
   },
   {
@@ -1268,6 +1289,8 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-java-oracle-tutorials',
       'cat-java-dev-java',
       'cat-java-hackerrank',
+      'cat-java-bro-code',
+      'cat-java-neso',
     ],
   },
   {
@@ -1302,6 +1325,8 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-sql-postgres-docs',
       'cat-sql-cs50',
       'cat-sql-hackerrank',
+      'cat-sql-bro-code',
+      'cat-sql-neso-ch4',
     ],
   },
   {
@@ -1319,6 +1344,11 @@ export const SHARED_CATALOG_TOPICS: SharedCatalogTopic[] = [
       'cat-cpp-gcc-docs',
       'cat-cpp-learncpp',
       'cat-cpp-hackerrank',
+      'cat-c-apna-college',
+      'cat-c-bro-code',
+      'cat-cpp-bro-code',
+      'cat-c-neso',
+      'cat-cpp-neso',
     ],
   },
   {
