@@ -1,6 +1,7 @@
 import type {
   CheckInSkillTarget,
   CustomTopic,
+  ExplorationChecklistItem,
   ProfilePathInterest,
   ReflectionEntry,
   SkillCheckIn,
@@ -190,8 +191,9 @@ export function buildAllHistoryTargets(
   checkIns: SkillCheckIn[],
   entries: ReflectionEntry[],
   trackedSkills: TrackedSkillsMap,
+  checklistItems: ExplorationChecklistItem[] = [],
 ): CheckInSkillTarget[] {
-  const base = buildAllSkillTargets(customTopics, checkIns);
+  const base = buildAllSkillTargets(customTopics, checkIns, checklistItems);
   const byKey = new Map(base.map((t) => [t.skillKey, t]));
 
   for (const entry of entries) {
@@ -249,12 +251,14 @@ export function buildHighlightedTrackedSkills(params: {
     const isChosenCustom = target.skillType === 'custom-topic' && chosenCustomIds.has(target.skillId);
     const isSelectedPath =
       target.skillType === 'path' && profilePathSet.has(target.skillId as ProfilePathInterest);
+    const isInChecklist = Boolean(target.isInActiveLearnings);
 
-    if (!hasHistory && !tracked && !isChosenCustom && !isSelectedPath) {
+    if (!hasHistory && !tracked && !isChosenCustom && !isSelectedPath && !isInChecklist) {
       continue;
     }
 
-    const status: SkillTrackingStatus = tracked?.trackingStatus ?? 'active';
+    const status: SkillTrackingStatus =
+      tracked?.trackingStatus ?? (target.checklistStatus === 'paused' ? 'paused' : 'active');
     const dated = items.find((i) => i.sortDate !== '0000-00-00');
     const row: TrackedSkillListItem = {
       target,

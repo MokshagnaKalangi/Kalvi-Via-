@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   Shield,
+  Sparkles,
   Users,
   X,
 } from 'lucide-react';
@@ -81,6 +82,7 @@ export function WorkspaceNav({
     currentView.page === 'activity';
   const isCheckInsActive = currentView.page === 'check-ins';
   const isHistoryActive = currentView.page === 'history' || currentView.page === 'entry';
+  const isPatternsActive = currentView.page === 'patterns';
   const isConnectActive = currentView.page === 'connect';
   const isJournalActive = currentView.page === 'journal';
   const isHowItWorksActive = currentView.page === 'how-it-works';
@@ -132,6 +134,14 @@ export function WorkspaceNav({
       icon: History,
       view: { page: 'history' },
       isActive: isHistoryActive,
+    },
+    {
+      id: 'patterns',
+      label: 'Learning patterns',
+      sublabel: 'Review your check-ins',
+      icon: Sparkles,
+      view: { page: 'patterns' },
+      isActive: isPatternsActive,
     },
     {
       id: 'connect',

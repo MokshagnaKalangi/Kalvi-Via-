@@ -13,6 +13,7 @@ import {
   PlayCircle,
   Plus,
   RotateCcw,
+  Sparkles,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ import type {
   AppView,
   CheckInSkillTarget,
   CustomTopic,
+  ExplorationChecklistItem,
   ReflectionEntry,
   SkillCheckIn,
   SkillTrackingStatus,
@@ -47,6 +49,7 @@ interface LearningHistoryViewProps {
   authReady: boolean;
   profile: StudentProfile | null;
   customTopics: CustomTopic[];
+  checklistItems: ExplorationChecklistItem[];
   checkIns: SkillCheckIn[];
   checkInsLoading: boolean;
   checkInsError: string | null;
@@ -64,6 +67,7 @@ interface LearningHistoryViewProps {
   onDeleteCheckIn: (checkInId: string) => Promise<void>;
   onDeleteEntry: (entryId: string) => Promise<void>;
   onSelectSkillKey: (skillKey: string) => void;
+  onReviewPatterns: () => void;
   onNavigate: (view: AppView) => void;
 }
 
@@ -77,6 +81,7 @@ export function LearningHistoryView({
   authReady,
   profile,
   customTopics,
+  checklistItems,
   checkIns,
   checkInsLoading,
   checkInsError,
@@ -91,6 +96,7 @@ export function LearningHistoryView({
   onDeleteCheckIn,
   onDeleteEntry,
   onSelectSkillKey,
+  onReviewPatterns,
   onNavigate,
 }: LearningHistoryViewProps) {
   const hasProfile = profile !== null;
@@ -98,8 +104,8 @@ export function LearningHistoryView({
   const isLoading = checkInsLoading || entriesLoading || trackedSkillsLoading;
 
   const allTargets = useMemo(
-    () => buildAllHistoryTargets(customTopics, checkIns, entries, trackedSkills),
-    [customTopics, checkIns, entries, trackedSkills],
+    () => buildAllHistoryTargets(customTopics, checkIns, entries, trackedSkills, checklistItems),
+    [customTopics, checkIns, entries, trackedSkills, checklistItems],
   );
 
   const countBySkillKey = useMemo(() => {
@@ -344,6 +350,7 @@ export function LearningHistoryView({
   const linkedPath =
     selectedTarget?.skillType === 'path' ? getPathById(selectedTarget.skillId) : undefined;
 
+  const catalogTopicTargets = allTargets.filter((t) => t.skillType === 'catalog-topic');
   const customTopicTargets = allTargets.filter((t) => t.skillType === 'custom-topic');
   const pathTargets = allTargets.filter((t) => t.skillType === 'path');
   const activityTargets = allTargets.filter((t) => t.skillType === 'activity');
@@ -354,12 +361,24 @@ export function LearningHistoryView({
         <p className="text-xs text-ink-muted">
           Private to your account · Separate dated timeline per skill or path · Descriptive only
         </p>
-        <h1 className="mt-2 text-3xl font-semibold text-ink sm:text-4xl">Learning history</h1>
-        <p className="mt-2.5 max-w-[68ch] text-sm leading-relaxed text-ink-muted">
-          Switch between skills and paths to inspect each one’s own dated timeline of saved weekly
-          check-ins and activity reflections. Track multiple skills at once, or pause tracking on a
-          skill at any time without deleting its history.
-        </p>
+        <div className="mt-2 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-2xl">
+            <h1 className="text-3xl font-semibold text-ink sm:text-4xl">Learning history</h1>
+            <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
+              Switch between skills and paths to inspect each one’s own dated timeline of saved
+              weekly check-ins and activity reflections. Track multiple skills at once, or pause
+              tracking on a skill at any time without deleting its history.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onReviewPatterns}
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-md border border-border-hairline bg-surface px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-accent hover:text-accent whitespace-nowrap sm:min-h-[40px]"
+          >
+            <Sparkles className="h-4 w-4 text-accent" strokeWidth={1.75} />
+            <span>Review my learning patterns</span>
+          </button>
+        </div>
       </header>
 
       {!hasProfile && (
@@ -428,6 +447,15 @@ export function LearningHistoryView({
               onChange={(e) => handleChooseSkill(e.target.value)}
               className="mt-2 block min-h-[44px] w-full rounded-md border border-border-hairline bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none sm:min-h-[40px]"
             >
+              {catalogTopicTargets.length > 0 && (
+                <optgroup label="Catalog skills (Active Learnings / history)">
+                  {catalogTopicTargets.map((t) => (
+                    <option key={t.skillKey} value={t.skillKey}>
+                      {t.title} ({countBySkillKey[t.skillKey] ?? 0})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               <optgroup label="Curated exploration paths">
                 {pathTargets.map((t) => (
                   <option key={t.skillKey} value={t.skillKey}>

@@ -246,7 +246,7 @@ export interface CustomTopic extends CustomTopicFields {
   updatedAt: Timestamp | null;
 }
 
-export type CheckInSkillType = 'path' | 'activity' | 'custom-topic';
+export type CheckInSkillType = 'path' | 'activity' | 'custom-topic' | 'catalog-topic';
 
 export type CheckInLearningFeeling =
   | 'curious'
@@ -265,6 +265,8 @@ export interface CheckInSkillTarget {
   skillId: string;
   title: string;
   subtitle: string;
+  isInActiveLearnings?: boolean;
+  checklistStatus?: ExplorationChecklistStatus;
 }
 
 export interface SkillCheckInFields {
@@ -383,6 +385,117 @@ export interface ExplorationChecklistItem {
   updatedAt: Timestamp | null;
 }
 
+export type PatternActionType =
+  | 'continue'
+  | 'try-different-method'
+  | 'attempt-related-task'
+  | 'pause'
+  | 'explore-another-skill';
+
+export interface PatternEvidenceCitation {
+  checkInId: string;
+  checkInDate: string;
+  skillKey: string;
+  skillTitle: string;
+  quoteOrDetail: string;
+}
+
+export type PatternSourceType = 'profile' | 'questionnaire' | 'active-learning' | 'check-in';
+
+export interface PatternSourceAnswer {
+  sourceType: PatternSourceType;
+  label: string;
+  detail: string;
+  checkInId?: string;
+  checkInDate?: string;
+  skillKey?: string;
+  skillTitle?: string;
+}
+
+export type PerspectiveAlignment = 'consistent' | 'possibly-changing' | 'not-enough-evidence';
+
+export interface PerspectiveComparisonItem {
+  id: string;
+  alignment: PerspectiveAlignment;
+  alignmentLabel: string;
+  topicOrArea: string;
+  whatStudentExplicitlySaid: string;
+  tentativeObservation: string;
+  possibleNextExperiment: string;
+  sourceAnswers: PatternSourceAnswer[];
+}
+
+export interface ObservationFeedback {
+  status: 'dismissed' | 'corrected';
+  note?: string;
+}
+
+export interface ActiveSkillPatternSummary {
+  skillKey: string;
+  skillTitle: string;
+  sourceLabel: string;
+  observedFacts: {
+    checkInCount: number;
+    dateSpan: string;
+    reportedInterest: string;
+    feelingsDuringLearning: string;
+    workAttemptedSummary: string;
+    strugglesReported: string;
+    effortAndPacing: string;
+  };
+  patternInterpretation: string;
+  evidence: PatternEvidenceCitation[];
+}
+
+export interface NextStepSuggestion {
+  id: string;
+  actionType: PatternActionType;
+  actionLabel: string;
+  targetSkillTitle: string;
+  suggestion: string;
+  whyFromHistory: string;
+  evidence: PatternEvidenceCitation[];
+}
+
+export interface ClarifyEntryNotice {
+  checkInId: string;
+  checkInDate: string;
+  skillKey: string;
+  skillTitle: string;
+  reason: string;
+}
+
+export interface LearningPatternReview {
+  status: 'insufficient-history' | 'first-observation' | 'ready';
+  generatedAt: string;
+  headline: string;
+  trendCautionNote?: string;
+  insufficientHistoryReason?: string;
+  requestedMoreCheckInsPrompt?: string;
+  missingContextNotes?: string[];
+  startingPerspectiveSummary?: {
+    explicitlySaid: string;
+    sourceLabels: string[];
+    missingNote?: string;
+  };
+  perspectiveComparisons?: PerspectiveComparisonItem[];
+  dataScopeSummary: {
+    usableCheckInsCount: number;
+    flaggedLowQualityCount: number;
+    activeLearningsCount: number;
+    analyzedSkillCount: number;
+    usedProfile: boolean;
+    usedInterests: boolean;
+  };
+  skillPatterns: ActiveSkillPatternSummary[];
+  alternativeExplanations: string[];
+  nextStepSuggestions: NextStepSuggestion[];
+  entriesNeedingClarification: ClarifyEntryNotice[];
+  cautionBoundariesNote: string;
+}
+
+export type PatternReviewDecision = 'none' | 'accepted' | 'ignored' | 'corrected';
+
 export type AppView =
   | { page: 'exploration' }
   | { page: 'home' }
@@ -394,6 +507,7 @@ export type AppView =
   | { page: 'activity'; activityId: string }
   | { page: 'check-ins'; skillKey?: string }
   | { page: 'history'; skillKey?: string }
+  | { page: 'patterns' }
   | { page: 'connect'; skillKey?: string }
   | { page: 'journal' }
   | { page: 'entry'; entryId: string }
@@ -405,3 +519,4 @@ export type AppView =
   | { page: 'signin'; returnTo?: AppView; pendingActivityId?: string }
   | { page: 'account' }
   | { page: 'how-it-works' };
+

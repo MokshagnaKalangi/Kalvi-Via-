@@ -4,6 +4,7 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { handleFindPeople, handleSkillGuide } from './server/handlers';
+import { handleLearningPatterns } from './server/learningPatterns';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -14,7 +15,7 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 async function createApp() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '32kb' }));
+  app.use(express.json({ limit: '128kb' }));
 
   app.post('/api/skill-guide', async (req: Request, res: Response) => {
     await handleSkillGuide(req, res);
@@ -22,6 +23,10 @@ async function createApp() {
 
   app.post('/api/find-people', async (req: Request, res: Response) => {
     await handleFindPeople(req, res);
+  });
+
+  app.all('/api/learning-patterns', async (req: Request, res: Response) => {
+    await handleLearningPatterns(req, res);
   });
 
 

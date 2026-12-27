@@ -439,7 +439,7 @@
     },
     "SkillCheckIn": {
       "title": "Skill or Path Check-in",
-      "description": "Strict per-user private dated check-in record tied to a single exploration path, curated starter activity, or student-added custom topic. Focuses strictly on the learning activity—no mood, mental health, diagnoses, personality, scores, rankings, or automated recommendations.",
+      "description": "Strict per-user private dated check-in record tied to a single Active Learning skill (shared catalog topic or custom topic), exploration path, or curated starter activity. Focuses strictly on the learning activity—no mood, mental health, diagnoses, personality, scores, rankings, or automated recommendations.",
       "type": "object",
       "properties": {
         "userId": {
@@ -454,7 +454,7 @@
           "description": "Canonical immutable key linking the check-in to one skill or path (format: <skillType>:<skillId>).",
           "minLength": 3,
           "maxLength": 160,
-          "pattern": "^(path|activity|custom-topic):[a-zA-Z0-9_\\-]+$"
+          "pattern": "^(path|activity|custom-topic|catalog-topic):[a-zA-Z0-9_\\-]+$"
         },
         "skillType": {
           "type": "string",
@@ -462,7 +462,8 @@
           "enum": [
             "path",
             "activity",
-            "custom-topic"
+            "custom-topic",
+            "catalog-topic"
           ]
         },
         "skillId": {
@@ -487,8 +488,8 @@
         },
         "whatTried": {
           "type": "string",
-          "description": "What the student tried since the last check-in (required).",
-          "minLength": 1,
+          "description": "What the student tried since the last check-in (required; rules enforce basic length/type only, not semantic meaning).",
+          "minLength": 4,
           "maxLength": 1200
         },
         "whatLearned": {
@@ -584,7 +585,7 @@
           "description": "Canonical immutable key identifying one skill or path (format: <skillType>:<skillId>).",
           "minLength": 3,
           "maxLength": 160,
-          "pattern": "^(path|activity|custom-topic):[a-zA-Z0-9_\\-]+$"
+          "pattern": "^(path|activity|custom-topic|catalog-topic):[a-zA-Z0-9_\\-]+$"
         },
         "skillType": {
           "type": "string",
@@ -592,7 +593,8 @@
           "enum": [
             "path",
             "activity",
-            "custom-topic"
+            "custom-topic",
+            "catalog-topic"
           ]
         },
         "skillId": {

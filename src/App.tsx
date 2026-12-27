@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { AccountView } from './components/AccountView';
 import { ActiveLearningsView } from './components/ActiveLearningsView';
@@ -14,6 +14,7 @@ import { ExplorationView } from './components/ExplorationView';
 import { HowItWorksView } from './components/HowItWorksView';
 import { JournalView } from './components/JournalView';
 import { LearningHistoryView } from './components/LearningHistoryView';
+import { LearningPatternsView } from './components/LearningPatternsView';
 import { PathDetailView, PathsIndexView } from './components/PathsView';
 import { ProfileSetupView } from './components/ProfileSetupView';
 import { QuestionnaireView } from './components/QuestionnaireView';
@@ -40,6 +41,13 @@ import {
   updateExplorationChecklistItem,
 } from './lib/explorationChecklist';
 import { auth, testConnection } from './lib/firebase';
+import {
+  buildLearningPatternRequestPayload,
+  clearAllPatternReviewStates,
+  readSavedPatternReviewState,
+  requestLearningPatternReview,
+  savePatternReviewState,
+} from './lib/learningPatterns';
 import {
   getSavedResourceStatuses,
   removeResourceStatus,
@@ -73,7 +81,10 @@ import type {
   ExplorationChecklistStatus,
   ExplorationChecklistTopicType,
   ExplorationPath,
+  LearningPatternReview,
   LearningResource,
+  ObservationFeedback,
+  PatternReviewDecision,
   ProfileLinkFields,
   ProfileLinkPlatform,
   ProfileLinkRecord,
@@ -128,8 +139,55 @@ function AppContent() {
   const [checklistLoading, setChecklistLoading] = useState(false);
   const [checklistError, setChecklistError] = useState<string | null>(null);
 
+  const [patternReview, setPatternReview] = useState<LearningPatternReview | null>(null);
+  const [patternReviewLoading, setPatternReviewLoading] = useState(false);
+  const [patternReviewError, setPatternReviewError] = useState<string | null>(null);
+  const [patternDecision, setPatternDecision] = useState<PatternReviewDecision>('none');
+  const [patternCorrectionNote, setPatternCorrectionNote] = useState('');
+  const [observationResponses, setObservationResponses] = useState<
+    Record<string, ObservationFeedback>
+  >({});
+
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  const lastUidRef = useRef<string | null>(null);
+
+  const resetUserScopedState = useCallback(() => {
+    setProfile(null);
+    setProfileLoading(false);
+    setProfileLoadError(null);
+    setQuestionnaire(null);
+    setQuestionnaireLoading(false);
+    setQuestionnaireLoadError(null);
+    setSavedResources({});
+    setSavedResourcesLoading(false);
+    setSavedResourcesError(null);
+    setCustomTopics([]);
+    setCustomTopicsLoading(false);
+    setCustomTopicsError(null);
+    setCheckIns([]);
+    setCheckInsLoading(false);
+    setCheckInsError(null);
+    setEntries([]);
+    setEntriesLoading(false);
+    setEntriesError(null);
+    setTrackedSkills({});
+    setTrackedSkillsLoading(false);
+    setTrackedSkillsError(null);
+    setProfileLinks([]);
+    setProfileLinksLoading(false);
+    setProfileLinksError(null);
+    setChecklistItems([]);
+    setChecklistLoading(false);
+    setChecklistError(null);
+    setPatternReview(null);
+    setPatternReviewLoading(false);
+    setPatternReviewError(null);
+    setPatternDecision('none');
+    setPatternCorrectionNote('');
+    setObservationResponses({});
+  }, []);
 
   // Verify initial Firestore connectivity on startup
   useEffect(() => {
@@ -139,40 +197,28 @@ function AppContent() {
   // Subscribe to Firebase Authentication readiness gate
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      const prevUid = lastUidRef.current;
+      const nextUid = nextUser?.uid ?? null;
+      lastUidRef.current = nextUid;
       setUser(nextUser);
       setAuthReady(true);
       if (!nextUser) {
-        setProfile(null);
-        setProfileLoading(false);
-        setProfileLoadError(null);
-        setQuestionnaire(null);
-        setQuestionnaireLoading(false);
-        setQuestionnaireLoadError(null);
-        setSavedResources({});
-        setSavedResourcesLoading(false);
-        setSavedResourcesError(null);
-        setCustomTopics([]);
-        setCustomTopicsLoading(false);
-        setCustomTopicsError(null);
-        setCheckIns([]);
-        setCheckInsLoading(false);
-        setCheckInsError(null);
-        setEntries([]);
-        setEntriesLoading(false);
-        setEntriesError(null);
-        setTrackedSkills({});
-        setTrackedSkillsLoading(false);
-        setTrackedSkillsError(null);
-        setProfileLinks([]);
-        setProfileLinksLoading(false);
-        setProfileLinksError(null);
-        setChecklistItems([]);
-        setChecklistLoading(false);
-        setChecklistError(null);
+        resetUserScopedState();
+      } else {
+        if (prevUid !== nextUid) {
+          resetUserScopedState();
+        }
+        const saved = readSavedPatternReviewState(nextUser.uid);
+        setPatternReview(saved?.review ?? null);
+        setPatternDecision(saved?.decision ?? 'none');
+        setPatternCorrectionNote(saved?.correctionNote ?? '');
+        setObservationResponses(saved?.observationResponses ?? {});
+        setPatternReviewError(null);
+        setPatternReviewLoading(false);
       }
     });
     return () => unsubscribe();
-  }, []);
+  }, [resetUserScopedState]);
 
   const loadProfile = useCallback(async (uid: string): Promise<StudentProfile | null> => {
     setProfileLoading(true);
@@ -796,6 +842,158 @@ function AppContent() {
     [loadProfile, navigate, view],
   );
 
+  const persistPatternState = useCallback(
+    (
+      uid: string,
+      nextReview: LearningPatternReview | null,
+      nextDecision: PatternReviewDecision,
+      nextCorrection: string,
+      nextObsResponses: Record<string, ObservationFeedback> = observationResponses,
+    ) => {
+      savePatternReviewState({
+        uid,
+        review: nextReview,
+        decision: nextDecision,
+        correctionNote: nextCorrection,
+        observationResponses: nextObsResponses,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [observationResponses],
+  );
+
+  const handleRunPatternReview = useCallback(
+    async (overrideCorrectionNote?: string): Promise<void> => {
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        setPatternReviewError('Please sign in to review your learning patterns.');
+        return;
+      }
+      const targetUid = currentUser.uid;
+      const effectiveCorrection =
+        overrideCorrectionNote !== undefined ? overrideCorrectionNote : patternCorrectionNote;
+
+      setPatternReviewLoading(true);
+      setPatternReviewError(null);
+
+      try {
+        const payload = buildLearningPatternRequestPayload({
+          uid: targetUid,
+          profile,
+          questionnaire,
+          checklistItems,
+          customTopics,
+          trackedSkills,
+          checkIns,
+          studentCorrectionNote: effectiveCorrection,
+        });
+        const nextReview = await requestLearningPatternReview({
+          user: currentUser,
+          payload,
+        });
+
+        // Guard against account switch mid-request
+        if (auth.currentUser?.uid !== targetUid) return;
+
+        setPatternReview(nextReview);
+        setPatternDecision('none');
+        setObservationResponses({});
+        persistPatternState(targetUid, nextReview, 'none', effectiveCorrection, {});
+      } catch (error) {
+        if (auth.currentUser?.uid !== targetUid) return;
+        setPatternReviewError(
+          error instanceof Error && error.message
+            ? error.message
+            : 'Could not complete your learning patterns review right now. Your saved check-ins and Active Learnings remain unchanged.',
+        );
+      } finally {
+        if (auth.currentUser?.uid === targetUid) {
+          setPatternReviewLoading(false);
+        }
+      }
+    },
+    [
+      checkIns,
+      checklistItems,
+      customTopics,
+      patternCorrectionNote,
+      persistPatternState,
+      profile,
+      questionnaire,
+      trackedSkills,
+    ],
+  );
+
+  const handleAcceptPatternReview = useCallback(() => {
+    const currentUid = auth.currentUser?.uid;
+    setPatternDecision('accepted');
+    if (currentUid) {
+      persistPatternState(currentUid, patternReview, 'accepted', patternCorrectionNote);
+    }
+  }, [patternCorrectionNote, patternReview, persistPatternState]);
+
+  const handleIgnorePatternReview = useCallback(() => {
+    const currentUid = auth.currentUser?.uid;
+    setPatternDecision('ignored');
+    if (currentUid) {
+      persistPatternState(currentUid, patternReview, 'ignored', patternCorrectionNote);
+    }
+  }, [patternCorrectionNote, patternReview, persistPatternState]);
+
+  const handleResetPatternDecision = useCallback(() => {
+    const currentUid = auth.currentUser?.uid;
+    setPatternDecision('none');
+    if (currentUid) {
+      persistPatternState(currentUid, patternReview, 'none', patternCorrectionNote);
+    }
+  }, [patternCorrectionNote, patternReview, persistPatternState]);
+
+  const handleSavePatternCorrection = useCallback(
+    (note: string) => {
+      const currentUid = auth.currentUser?.uid;
+      const trimmed = note.trim();
+      const nextDecision: PatternReviewDecision = trimmed ? 'corrected' : 'none';
+      setPatternCorrectionNote(note);
+      setPatternDecision(nextDecision);
+      if (currentUid) {
+        persistPatternState(currentUid, patternReview, nextDecision, note);
+      }
+    },
+    [patternReview, persistPatternState],
+  );
+
+  const handleSaveObservationFeedback = useCallback(
+    (observationId: string, feedback: ObservationFeedback | null) => {
+      const currentUid = auth.currentUser?.uid;
+      setObservationResponses((prev) => {
+        const next = { ...prev };
+        if (!feedback) {
+          delete next[observationId];
+        } else {
+          next[observationId] = feedback;
+        }
+        if (currentUid) {
+          persistPatternState(
+            currentUid,
+            patternReview,
+            patternDecision,
+            patternCorrectionNote,
+            next,
+          );
+        }
+        return next;
+      });
+    },
+    [patternCorrectionNote, patternDecision, patternReview, persistPatternState],
+  );
+
+  const handleReviewPatternsAction = useCallback(() => {
+    navigate({ page: 'patterns' });
+    if (auth.currentUser) {
+      void handleRunPatternReview();
+    }
+  }, [handleRunPatternReview, navigate]);
+
   const handleSignOut = useCallback(async () => {
     setSigningOut(true);
     setSignOutError(null);
@@ -803,6 +1001,7 @@ function AppContent() {
       await signOut(auth);
       clearAllSessionDrafts();
       clearAllSuggestionChoices();
+      clearAllPatternReviewStates();
       setProfile(null);
       setProfileLoadError(null);
       setQuestionnaire(null);
@@ -821,6 +1020,12 @@ function AppContent() {
       setProfileLinksError(null);
       setChecklistItems([]);
       setChecklistError(null);
+      setPatternReview(null);
+      setPatternReviewLoading(false);
+      setPatternReviewError(null);
+      setPatternDecision('none');
+      setPatternCorrectionNote('');
+      setObservationResponses({});
       navigate({ page: 'exploration' });
     } catch {
       setSignOutError('Could not sign out right now. Check your connection and try again.');
@@ -874,6 +1079,7 @@ function AppContent() {
               }}
               onUpdateChecklistStatus={handleUpdateChecklistStatus}
               onRemoveChecklistItem={handleRemoveChecklistItem}
+              onReviewPatterns={handleReviewPatternsAction}
               onNavigate={navigate}
             />
           )}
@@ -891,6 +1097,7 @@ function AppContent() {
               }}
               onUpdateChecklistStatus={handleUpdateChecklistStatus}
               onRemoveChecklistItem={handleRemoveChecklistItem}
+              onReviewPatterns={handleReviewPatternsAction}
               onNavigate={navigate}
             />
           )}
@@ -1009,6 +1216,12 @@ function AppContent() {
               authReady={authReady}
               profile={profile}
               customTopics={customTopics}
+              checklistItems={checklistItems}
+              checklistLoading={checklistLoading}
+              checklistError={checklistError}
+              onRetryChecklist={() => {
+                if (user) void loadChecklist(user.uid);
+              }}
               checkIns={checkIns}
               checkInsLoading={checkInsLoading}
               checkInsError={checkInsError}
@@ -1035,6 +1248,7 @@ function AppContent() {
               authReady={authReady}
               profile={profile}
               customTopics={customTopics}
+              checklistItems={checklistItems}
               checkIns={checkIns}
               checkInsLoading={checkInsLoading}
               checkInsError={checkInsError}
@@ -1059,6 +1273,37 @@ function AppContent() {
                   window.history.replaceState(null, '', nextHash);
                 }
               }}
+              onReviewPatterns={handleReviewPatternsAction}
+              onNavigate={navigate}
+            />
+          )}
+
+          {view.page === 'patterns' && (
+            <LearningPatternsView
+              user={user}
+              authReady={authReady}
+              profile={profile}
+              profileLoading={profileLoading}
+              questionnaire={questionnaire}
+              questionnaireLoading={questionnaireLoading}
+              checklistItems={checklistItems}
+              checklistLoading={checklistLoading}
+              customTopics={customTopics}
+              trackedSkills={trackedSkills}
+              checkIns={checkIns}
+              checkInsLoading={checkInsLoading}
+              review={patternReview}
+              reviewLoading={patternReviewLoading}
+              reviewError={patternReviewError}
+              decision={patternDecision}
+              correctionNote={patternCorrectionNote}
+              observationResponses={observationResponses}
+              onRunReview={handleRunPatternReview}
+              onAcceptReview={handleAcceptPatternReview}
+              onIgnoreReview={handleIgnorePatternReview}
+              onResetDecision={handleResetPatternDecision}
+              onSaveCorrection={handleSavePatternCorrection}
+              onSaveObservationFeedback={handleSaveObservationFeedback}
               onNavigate={navigate}
             />
           )}

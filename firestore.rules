@@ -387,14 +387,14 @@ service cloud.firestore {
         && data.userId == request.auth.uid
         && isValidId(data.userId)
         && data.skillType is string
-        && data.skillType in ['path', 'activity', 'custom-topic']
+        && data.skillType in ['path', 'activity', 'custom-topic', 'catalog-topic']
         && data.skillId is string
         && isValidId(data.skillId)
         && data.skillId.size() <= 80
         && data.skillKey is string
         && data.skillKey.size() >= 3
         && data.skillKey.size() <= 160
-        && data.skillKey.matches('^(path|activity|custom-topic):[a-zA-Z0-9_\\-]+$')
+        && data.skillKey.matches('^(path|activity|custom-topic|catalog-topic):[a-zA-Z0-9_\\-]+$')
         && data.skillKey == data.skillType + ':' + data.skillId
         && data.skillTitleSnapshot is string
         && data.skillTitleSnapshot.size() >= 1
@@ -403,7 +403,7 @@ service cloud.firestore {
         && data.checkInDate.size() == 10
         && data.checkInDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && data.whatTried is string
-        && data.whatTried.size() >= 1
+        && data.whatTried.size() >= 4
         && data.whatTried.size() <= 1200
         && data.whatLearned is string
         && data.whatLearned.size() <= 1200
@@ -459,9 +459,9 @@ service cloud.firestore {
         && data.skillKey is string
         && data.skillKey.size() >= 3
         && data.skillKey.size() <= 160
-        && data.skillKey.matches('^(path|activity|custom-topic):[a-zA-Z0-9_\\-]+$')
+        && data.skillKey.matches('^(path|activity|custom-topic|catalog-topic):[a-zA-Z0-9_\\-]+$')
         && data.skillType is string
-        && data.skillType in ['path', 'activity', 'custom-topic']
+        && data.skillType in ['path', 'activity', 'custom-topic', 'catalog-topic']
         && data.skillId is string
         && isValidId(data.skillId)
         && data.skillId.size() <= 80

@@ -12,16 +12,24 @@ import {
   where,
 } from 'firebase/firestore';
 import { EXAMPLE_ACTIVITIES, EXPLORATION_PATHS, getPathById } from '../data/catalog';
+import { getCatalogTopicById } from '../data/sharedCatalog';
 import type {
   CheckInLearningFeeling,
   CheckInNextDirection,
   CheckInSkillTarget,
   CheckInSkillType,
   CustomTopic,
+  ExplorationChecklistItem,
   SkillCheckIn,
   SkillCheckInFields,
 } from '../types';
+import { getChecklistStatusLabel } from './explorationChecklist';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  CHECK_IN_OPTIONAL_RANDOM_INPUT_MESSAGE,
+  CHECK_IN_RANDOM_INPUT_MESSAGE,
+  isMeaninglessCheckInText,
+} from './textQuality';
 
 /* Synchronized verbatim with firebase-blueprint.json and firestore.rules */
 export const CHECK_IN_LIMITS = {
@@ -29,7 +37,7 @@ export const CHECK_IN_LIMITS = {
   skillKeyMax: 160,
   skillIdMax: 80,
   skillTitleSnapshotMax: 120,
-  whatTriedMin: 1,
+  whatTriedMin: 4,
   whatTriedMax: 1200,
   whatLearnedMax: 1200,
   learningFeelingsMax: 7,
@@ -76,12 +84,12 @@ export const NEXT_DIRECTION_OPTIONS: {
 ];
 
 const MAX_LIST_RESULTS = 200;
-const ALLOWED_SKILL_TYPES = new Set<string>(['path', 'activity', 'custom-topic']);
+const ALLOWED_SKILL_TYPES = new Set<string>(['path', 'activity', 'custom-topic', 'catalog-topic']);
 const ALLOWED_LEARNING_FEELINGS = new Set<string>(LEARNING_FEELING_OPTIONS.map((o) => o.value));
 const ALLOWED_NEXT_DIRECTIONS = new Set<string>(NEXT_DIRECTION_OPTIONS.map((o) => o.value));
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
-const SKILL_KEY_PATTERN = /^(path|activity|custom-topic):[a-zA-Z0-9_-]+$/;
+const SKILL_KEY_PATTERN = /^(path|activity|custom-topic|catalog-topic):[a-zA-Z0-9_-]+$/;
 
 export function makeSkillKey(skillType: CheckInSkillType, skillId: string): string {
   return `${skillType}:${skillId}`;
@@ -135,65 +143,93 @@ export function getSkillTypeLabel(skillType: CheckInSkillType): string {
     case 'activity':
       return 'Starter activity';
     case 'custom-topic':
-      return 'Student-added topic';
+      return 'Your skill (private)';
+    case 'catalog-topic':
+      return 'Catalog skill';
   }
 }
 
 export function buildAllSkillTargets(
   customTopics: CustomTopic[],
   existingCheckIns: SkillCheckIn[],
+  checklistItems: ExplorationChecklistItem[] = [],
 ): CheckInSkillTarget[] {
   const byKey = new Map<string, CheckInSkillTarget>();
 
-  // 1. Curated paths
-  for (const path of EXPLORATION_PATHS) {
-    const key = makeSkillKey('path', path.id);
+  // 1. Signed-in student's Active Learnings (stable skillType + skillId reference)
+  for (const item of checklistItems) {
+    const key = makeSkillKey(item.topicType, item.topicId);
+    const statusLabel = getChecklistStatusLabel(item.status);
+    const sourceLabel = getSkillTypeLabel(item.topicType);
     byKey.set(key, {
       skillKey: key,
-      skillType: 'path',
-      skillId: path.id,
-      title: path.title,
-      subtitle: 'Curated exploration path',
+      skillType: item.topicType,
+      skillId: item.topicId,
+      title: item.chosenTitle,
+      subtitle: `Active Learnings (${statusLabel}) · ${sourceLabel}`,
+      isInActiveLearnings: true,
+      checklistStatus: item.status,
     });
   }
 
-  // 2. Curated starter activities / named skills
+  // 2. Curated paths
+  for (const path of EXPLORATION_PATHS) {
+    const key = makeSkillKey('path', path.id);
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        skillKey: key,
+        skillType: 'path',
+        skillId: path.id,
+        title: path.title,
+        subtitle: 'Curated exploration path',
+        isInActiveLearnings: false,
+      });
+    }
+  }
+
+  // 3. Curated starter activities / named skills
   for (const activity of EXAMPLE_ACTIVITIES) {
     const path = getPathById(activity.pathId);
     const key = makeSkillKey('activity', activity.id);
-    byKey.set(key, {
-      skillKey: key,
-      skillType: 'activity',
-      skillId: activity.id,
-      title: activity.namedSkill,
-      subtitle: `Starter activity · ${path?.shortLabel ?? activity.pathId}`,
-    });
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        skillKey: key,
+        skillType: 'activity',
+        skillId: activity.id,
+        title: activity.namedSkill,
+        subtitle: `Starter activity · ${path?.shortLabel ?? activity.pathId}`,
+        isInActiveLearnings: false,
+      });
+    }
   }
 
-  // 3. Saved student-added custom topics
+  // 4. Saved student-added custom topics (skip if already represented via Active Learnings)
   for (const topic of customTopics) {
     const key = makeSkillKey('custom-topic', topic.id);
-    byKey.set(key, {
-      skillKey: key,
-      skillType: 'custom-topic',
-      skillId: topic.id,
-      title: topic.title,
-      subtitle: 'Student-added topic (not in curated catalog)',
-    });
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        skillKey: key,
+        skillType: 'custom-topic',
+        skillId: topic.id,
+        title: topic.title,
+        subtitle: 'Your skill (private) · not yet in Active Learnings',
+        isInActiveLearnings: false,
+      });
+    }
   }
 
-  // 4. Preserve historical check-in targets even if a custom topic was later deleted
+  // 5. Preserve historical check-in targets even if a skill was removed from Active Learnings or deleted
   for (const entry of existingCheckIns) {
     if (!byKey.has(entry.skillKey)) {
+      const catalogTopic =
+        entry.skillType === 'catalog-topic' ? getCatalogTopicById(entry.skillId) : undefined;
       byKey.set(entry.skillKey, {
         skillKey: entry.skillKey,
         skillType: entry.skillType,
         skillId: entry.skillId,
-        title: entry.skillTitleSnapshot,
-        subtitle:
-          entry.skillType === 'custom-topic'
-            ? 'Student-added topic (saved history)'
-            : getSkillTypeLabel(entry.skillType),
+        title: entry.skillTitleSnapshot || catalogTopic?.name || entry.skillId,
+        subtitle: `${getSkillTypeLabel(entry.skillType)} (saved history)`,
+        isInActiveLearnings: false,
       });
     }
   }
@@ -248,22 +284,38 @@ export function validateCheckInFields(fields: SkillCheckInFields): CheckInValida
     errors.checkInDate = 'Choose a valid check-in date (YYYY-MM-DD).';
   }
 
-  if (trimmedTried.length < CHECK_IN_LIMITS.whatTriedMin) {
+  if (!trimmedTried) {
     errors.whatTried = 'Briefly note what you tried since the last check-in.';
+  } else if (trimmedTried.length < CHECK_IN_LIMITS.whatTriedMin) {
+    errors.whatTried = 'Write a short note about what you did while learning (at least 4 characters).';
   } else if (trimmedTried.length > CHECK_IN_LIMITS.whatTriedMax) {
     errors.whatTried = `Keep this note under ${CHECK_IN_LIMITS.whatTriedMax} characters.`;
+  } else if (isMeaninglessCheckInText(trimmedTried, { minLetters: 4 })) {
+    errors.whatTried = CHECK_IN_RANDOM_INPUT_MESSAGE;
   }
 
   if (trimmedLearned.length > CHECK_IN_LIMITS.whatLearnedMax) {
     errors.whatLearned = `Keep this note under ${CHECK_IN_LIMITS.whatLearnedMax} characters.`;
+  } else if (trimmedLearned && isMeaninglessCheckInText(trimmedLearned, { minLetters: 3 })) {
+    errors.whatLearned = CHECK_IN_OPTIONAL_RANDOM_INPUT_MESSAGE;
   }
 
   if (trimmedFeelingNote.length > CHECK_IN_LIMITS.feelingNoteMax) {
     errors.feelingNote = `Keep this note under ${CHECK_IN_LIMITS.feelingNoteMax} characters.`;
+  } else if (
+    trimmedFeelingNote &&
+    isMeaninglessCheckInText(trimmedFeelingNote, { minLetters: 3 })
+  ) {
+    errors.feelingNote = CHECK_IN_OPTIONAL_RANDOM_INPUT_MESSAGE;
   }
 
   if (trimmedDifficulties.length > CHECK_IN_LIMITS.difficultiesNoteMax) {
     errors.difficultiesNote = `Keep this note under ${CHECK_IN_LIMITS.difficultiesNoteMax} characters.`;
+  } else if (
+    trimmedDifficulties &&
+    isMeaninglessCheckInText(trimmedDifficulties, { minLetters: 3 })
+  ) {
+    errors.difficultiesNote = CHECK_IN_OPTIONAL_RANDOM_INPUT_MESSAGE;
   }
 
   if (!ALLOWED_NEXT_DIRECTIONS.has(fields.nextDirection)) {
@@ -272,6 +324,8 @@ export function validateCheckInFields(fields: SkillCheckInFields): CheckInValida
 
   if (trimmedNextPlan.length > CHECK_IN_LIMITS.nextStepPlanMax) {
     errors.nextStepPlan = `Keep your next-step note under ${CHECK_IN_LIMITS.nextStepPlanMax} characters.`;
+  } else if (trimmedNextPlan && isMeaninglessCheckInText(trimmedNextPlan, { minLetters: 3 })) {
+    errors.nextStepPlan = CHECK_IN_OPTIONAL_RANDOM_INPUT_MESSAGE;
   }
 
   return errors;
@@ -318,7 +372,7 @@ function generateCheckInId(): string {
   return `checkin-${timePart}-${randPart}`;
 }
 
-function parseCheckIn(
+export function parseCheckIn(
   checkInId: string,
   data: Record<string, unknown>,
   fallbackUserId: string,

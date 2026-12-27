@@ -28,10 +28,10 @@ export const TRACKED_SKILL_LIMITS = {
 } as const;
 
 const MAX_LIST_RESULTS = 200;
-const ALLOWED_SKILL_TYPES = new Set<string>(['path', 'activity', 'custom-topic']);
+const ALLOWED_SKILL_TYPES = new Set<string>(['path', 'activity', 'custom-topic', 'catalog-topic']);
 const ALLOWED_TRACKING_STATUSES = new Set<string>(['active', 'paused']);
 const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
-const SKILL_KEY_PATTERN = /^(path|activity|custom-topic):[a-zA-Z0-9_-]+$/;
+const SKILL_KEY_PATTERN = /^(path|activity|custom-topic|catalog-topic):[a-zA-Z0-9_-]+$/;
 
 /**
  * Deterministic Firestore document ID for a skillKey.

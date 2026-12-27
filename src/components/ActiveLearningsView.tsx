@@ -3,12 +3,14 @@ import type { User } from 'firebase/auth';
 import {
   ArrowRight,
   BookmarkCheck,
+  CalendarClock,
   Check,
   ExternalLink,
   Layers,
   Loader2,
   Map,
   RotateCcw,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { getSkillRoadmapByTopicId } from '../data/learningRoadmaps';
@@ -35,6 +37,7 @@ interface ActiveLearningsViewProps {
   onRetryChecklist: () => void;
   onUpdateChecklistStatus: (itemId: string, status: ExplorationChecklistStatus) => Promise<void>;
   onRemoveChecklistItem: (itemId: string) => Promise<void>;
+  onReviewPatterns: () => void;
   onNavigate: (view: AppView) => void;
 }
 
@@ -50,6 +53,7 @@ export function ActiveLearningsView({
   onRetryChecklist,
   onUpdateChecklistStatus,
   onRemoveChecklistItem,
+  onReviewPatterns,
   onNavigate,
 }: ActiveLearningsViewProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -87,6 +91,14 @@ export function ActiveLearningsView({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onReviewPatterns}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-hover whitespace-nowrap sm:min-h-[40px]"
+            >
+              <Sparkles className="h-4 w-4" strokeWidth={1.75} />
+              <span>Review my learning patterns</span>
+            </button>
             <button
               type="button"
               onClick={() => onNavigate({ page: 'paths', pathFilter: 'all' })}
@@ -399,59 +411,72 @@ export function ActiveLearningsView({
                         })}
                       </div>
 
-                      {hasDetailTarget && (
-                        <div className="flex flex-wrap items-center gap-4 text-xs">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onNavigate(
-                                item.topicType === 'catalog-topic'
-                                  ? { page: 'catalog-topic', catalogTopicId: item.topicId }
-                                  : { page: 'topic', topicId: item.topicId },
-                              )
-                            }
-                            className="inline-flex min-h-[38px] items-center gap-1 font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
-                          >
-                            <span>Skill details</span>
-                            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          </button>
+                      <div className="flex flex-wrap items-center gap-4 text-xs">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onNavigate({ page: 'check-ins', skillKey: item.topicKey })
+                          }
+                          className="inline-flex min-h-[38px] items-center gap-1 font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
+                        >
+                          <CalendarClock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          <span>Check-ins</span>
+                        </button>
 
-                          {roadmap && (
-                            <a
-                              href={roadmap.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                        {hasDetailTarget && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onNavigate(
+                                  item.topicType === 'catalog-topic'
+                                    ? { page: 'catalog-topic', catalogTopicId: item.topicId }
+                                    : { page: 'topic', topicId: item.topicId },
+                                )
+                              }
+                              className="inline-flex min-h-[38px] items-center gap-1 font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
+                            >
+                              <span>Skill details</span>
+                              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            </button>
+
+                            {roadmap && (
+                              <a
+                                href={roadmap.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex min-h-[38px] items-center gap-1 font-semibold text-ink underline underline-offset-4 hover:text-accent"
+                              >
+                                <Map className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                <span>Roadmap</span>
+                                <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                              </a>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onNavigate(
+                                  item.topicType === 'catalog-topic'
+                                    ? {
+                                        page: 'catalog-topic',
+                                        catalogTopicId: item.topicId,
+                                        scrollToResources: true,
+                                      }
+                                    : {
+                                        page: 'topic',
+                                        topicId: item.topicId,
+                                        scrollToResources: true,
+                                      },
+                                )
+                              }
                               className="inline-flex min-h-[38px] items-center gap-1 font-semibold text-ink underline underline-offset-4 hover:text-accent"
                             >
-                              <Map className="h-3.5 w-3.5" strokeWidth={1.75} />
-                              <span>Roadmap</span>
-                              <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
-                            </a>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onNavigate(
-                                item.topicType === 'catalog-topic'
-                                  ? {
-                                      page: 'catalog-topic',
-                                      catalogTopicId: item.topicId,
-                                      scrollToResources: true,
-                                    }
-                                  : {
-                                      page: 'topic',
-                                      topicId: item.topicId,
-                                      scrollToResources: true,
-                                    },
-                              )
-                            }
-                            className="inline-flex min-h-[38px] items-center gap-1 font-semibold text-ink underline underline-offset-4 hover:text-accent"
-                          >
-                            <span>Learning resources</span>
-                          </button>
-                        </div>
-                      )}
+                              <span>Learning resources</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
 
                     {itemError && (

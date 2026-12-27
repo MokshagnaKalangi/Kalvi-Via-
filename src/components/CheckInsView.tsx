@@ -3,10 +3,13 @@ import type { User } from 'firebase/auth';
 import {
   AlertCircle,
   ArrowRight,
+  BookmarkCheck,
   CalendarClock,
   Check,
+  CheckCircle2,
   Edit3,
   Loader2,
+  PauseCircle,
   Plus,
   RotateCcw,
   Trash2,
@@ -25,13 +28,14 @@ import {
   validateCheckInFields,
   type CheckInValidationErrors,
 } from '../lib/checkIns';
+import { getChecklistStatusLabel } from '../lib/explorationChecklist';
 import type {
   AppView,
   CheckInLearningFeeling,
   CheckInNextDirection,
   CheckInSkillTarget,
   CustomTopic,
-  ProfilePathInterest,
+  ExplorationChecklistItem,
   SkillCheckIn,
   SkillCheckInFields,
   StudentProfile,
@@ -70,6 +74,10 @@ interface CheckInsViewProps {
   authReady: boolean;
   profile: StudentProfile | null;
   customTopics: CustomTopic[];
+  checklistItems: ExplorationChecklistItem[];
+  checklistLoading: boolean;
+  checklistError: string | null;
+  onRetryChecklist: () => void;
   checkIns: SkillCheckIn[];
   checkInsLoading: boolean;
   checkInsError: string | null;
@@ -90,6 +98,10 @@ export function CheckInsView({
   authReady,
   profile,
   customTopics,
+  checklistItems,
+  checklistLoading,
+  checklistError,
+  onRetryChecklist,
   checkIns,
   checkInsLoading,
   checkInsError,
@@ -101,29 +113,42 @@ export function CheckInsView({
   onNavigate,
 }: CheckInsViewProps) {
   const allTargets = useMemo(
-    () => buildAllSkillTargets(customTopics, checkIns),
-    [customTopics, checkIns],
+    () => buildAllSkillTargets(customTopics, checkIns, checklistItems),
+    [customTopics, checkIns, checklistItems],
   );
   const groupedBySkill = useMemo(() => groupCheckInsBySkill(checkIns), [checkIns]);
 
-  // Surface skills/paths that have history, are chosen custom topics, or match profile path selections
-  const highlightedTargets = useMemo(() => {
-    const profilePathSet = new Set<ProfilePathInterest>(profile?.selectedPaths ?? []);
-    const chosenCustomIds = new Set(
-      customTopics.filter((t) => t.exploreStatus === 'chosen').map((t) => t.id),
-    );
-    return allTargets.filter((target) => {
-      if ((groupedBySkill[target.skillKey]?.length ?? 0) > 0) return true;
-      if (target.skillType === 'custom-topic' && chosenCustomIds.has(target.skillId)) return true;
-      if (
-        target.skillType === 'path' &&
-        profilePathSet.has(target.skillId as ProfilePathInterest)
-      ) {
-        return true;
-      }
-      return false;
-    });
-  }, [allTargets, groupedBySkill, customTopics, profile]);
+  const activeChecklistTargets = useMemo(
+    () => allTargets.filter((t) => t.isInActiveLearnings && t.checklistStatus === 'exploring'),
+    [allTargets],
+  );
+  const pausedOrFinishedChecklistTargets = useMemo(
+    () =>
+      allTargets.filter(
+        (t) =>
+          t.isInActiveLearnings &&
+          (t.checklistStatus === 'paused' || t.checklistStatus === 'finished'),
+      ),
+    [allTargets],
+  );
+  const activeLearningTargets = useMemo(
+    () => [...activeChecklistTargets, ...pausedOrFinishedChecklistTargets],
+    [activeChecklistTargets, pausedOrFinishedChecklistTargets],
+  );
+  const legacyHistoryTargets = useMemo(
+    () =>
+      allTargets.filter(
+        (t) => !t.isInActiveLearnings && (groupedBySkill[t.skillKey]?.length ?? 0) > 0,
+      ),
+    [allTargets, groupedBySkill],
+  );
+  const otherTargets = useMemo(
+    () =>
+      allTargets.filter(
+        (t) => !t.isInActiveLearnings && (groupedBySkill[t.skillKey]?.length ?? 0) === 0,
+      ),
+    [allTargets, groupedBySkill],
+  );
 
   const [selectedSkillKey, setSelectedSkillKey] = useState<string>(() => {
     if (initialSkillKey) return initialSkillKey;
@@ -140,7 +165,7 @@ export function CheckInsView({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  // Sync URL-supplied skill key when navigating directly from a path, activity, or custom topic
+  // Sync URL-supplied skill key when navigating directly from Active Learnings, a topic, path, or history
   useEffect(() => {
     if (initialSkillKey) {
       setSelectedSkillKey(initialSkillKey);
@@ -152,39 +177,67 @@ export function CheckInsView({
     }
   }, [initialSkillKey]);
 
-  // Default to the first highlighted target (or first curated path) once data is ready
+  // Default to the student's actual Active Learnings (or existing history) once loaded
   useEffect(() => {
     if (selectedSkillKey && allTargets.some((t) => t.skillKey === selectedSkillKey)) {
       return;
     }
-    if (highlightedTargets.length > 0) {
-      setSelectedSkillKey(highlightedTargets[0].skillKey);
-    } else if (allTargets.length > 0) {
-      setSelectedSkillKey(allTargets[0].skillKey);
+    if (checklistLoading || checkInsLoading) {
+      return;
     }
-  }, [selectedSkillKey, highlightedTargets, allTargets]);
+    if (activeChecklistTargets.length > 0) {
+      setSelectedSkillKey(activeChecklistTargets[0].skillKey);
+    } else if (pausedOrFinishedChecklistTargets.length > 0) {
+      setSelectedSkillKey(pausedOrFinishedChecklistTargets[0].skillKey);
+    } else if (legacyHistoryTargets.length > 0) {
+      setSelectedSkillKey(legacyHistoryTargets[0].skillKey);
+    }
+  }, [
+    selectedSkillKey,
+    allTargets,
+    checklistLoading,
+    checkInsLoading,
+    activeChecklistTargets,
+    pausedOrFinishedChecklistTargets,
+    legacyHistoryTargets,
+  ]);
 
-  const selectedTarget =
-    allTargets.find((t) => t.skillKey === selectedSkillKey) ?? highlightedTargets[0] ?? allTargets[0];
+  const selectedTarget = selectedSkillKey
+    ? allTargets.find((t) => t.skillKey === selectedSkillKey)
+    : undefined;
   const selectedHistory = selectedTarget ? (groupedBySkill[selectedTarget.skillKey] ?? []) : [];
 
   const hasProfile = profile !== null;
   const canSave = Boolean(user && hasProfile && user.emailVerified);
+  const checklistStatus = selectedTarget?.checklistStatus;
+  const isPausedSkill = Boolean(
+    selectedTarget?.isInActiveLearnings && checklistStatus === 'paused',
+  );
+  const isFinishedSkill = Boolean(
+    selectedTarget?.isInActiveLearnings && checklistStatus === 'finished',
+  );
+  const canCreateNewCheckIn =
+    canSave && Boolean(selectedTarget) && !isPausedSkill && !isFinishedSkill;
 
-  const handleChooseSkill = (nextKey: string) => {
+  const handleChooseSkill = (nextKey: string, options?: { keepFormOpen?: boolean }) => {
     if (nextKey === selectedTarget?.skillKey) return;
     setSelectedSkillKey(nextKey);
     setEditingEntryId(null);
-    setFormOpen(false);
-    setFields(makeEmptyFields());
+    setFormOpen(Boolean(options?.keepFormOpen));
+    if (!options?.keepFormOpen) {
+      setFields(makeEmptyFields());
+    }
     setErrors({});
     setSaveSuccess(null);
     setSaveError(null);
     setDeleteError(null);
-    onSelectSkillKey(nextKey);
+    if (nextKey) {
+      onSelectSkillKey(nextKey);
+    }
   };
 
   const openNewForm = () => {
+    if (!canCreateNewCheckIn) return;
     setEditingEntryId(null);
     setFields(makeEmptyFields());
     setErrors({});
@@ -238,6 +291,7 @@ export function CheckInsView({
 
   const persistCurrentForm = async () => {
     if (!selectedTarget || !canSave || saving) return;
+    if (!editingEntryId && !canCreateNewCheckIn) return;
     const validation = validateCheckInFields(fields);
     if (Object.keys(validation).length > 0) {
       setErrors(validation);
@@ -305,7 +359,10 @@ export function CheckInsView({
     }
   };
 
-  const showForm = formOpen || (selectedHistory.length === 0 && canSave && !checkInsLoading);
+  const showForm = editingEntryId
+    ? canSave
+    : canCreateNewCheckIn &&
+      (formOpen || (selectedHistory.length === 0 && !checkInsLoading && !checklistLoading));
 
   if (!authReady) {
     return (
@@ -410,6 +467,26 @@ export function CheckInsView({
         </div>
       )}
 
+      {checklistError && (
+        <div
+          role="alert"
+          className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-danger/30 bg-danger-soft px-4 py-3 text-xs text-danger"
+        >
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <span>{checklistError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onRetryChecklist}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-danger/30 bg-surface px-3 py-1.5 text-xs font-semibold text-danger hover:bg-danger-soft"
+          >
+            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>Retry loading Active Learnings</span>
+          </button>
+        </div>
+      )}
+
       {checkInsError && (
         <div
           role="alert"
@@ -438,35 +515,72 @@ export function CheckInsView({
               htmlFor="checkin-skill-picker"
               className="block text-xs font-semibold uppercase tracking-wider text-ink-muted"
             >
-              Switch or pick any skill / path
+              Switch or pick a skill
             </label>
             <select
               id="checkin-skill-picker"
               value={selectedTarget?.skillKey ?? ''}
-              onChange={(e) => handleChooseSkill(e.target.value)}
+              onChange={(e) => {
+                if (e.target.value) handleChooseSkill(e.target.value);
+              }}
               className="mt-2 block min-h-[44px] w-full rounded-md border border-border-hairline bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none sm:min-h-[40px]"
             >
-              <optgroup label="Curated exploration paths">
-                {allTargets
-                  .filter((t) => t.skillType === 'path')
-                  .map((t) => (
+              {!selectedTarget && (
+                <option value="">Choose a skill or add to Active Learnings...</option>
+              )}
+              {activeChecklistTargets.length > 0 && (
+                <optgroup label="Your Active Learnings — Active">
+                  {activeChecklistTargets.map((t) => (
                     <option key={t.skillKey} value={t.skillKey}>
                       {t.title} ({groupedBySkill[t.skillKey]?.length ?? 0})
                     </option>
                   ))}
-              </optgroup>
-              <optgroup label="Curated starter activities">
-                {allTargets
-                  .filter((t) => t.skillType === 'activity')
-                  .map((t) => (
+                </optgroup>
+              )}
+              {pausedOrFinishedChecklistTargets.length > 0 && (
+                <optgroup label="Active Learnings — Paused / Finished (history kept)">
+                  {pausedOrFinishedChecklistTargets.map((t) => (
+                    <option key={t.skillKey} value={t.skillKey}>
+                      {t.title} — {getChecklistStatusLabel(t.checklistStatus!)} (
+                      {groupedBySkill[t.skillKey]?.length ?? 0})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {legacyHistoryTargets.length > 0 && (
+                <optgroup label="Saved check-in history (other skills)">
+                  {legacyHistoryTargets.map((t) => (
                     <option key={t.skillKey} value={t.skillKey}>
                       {t.title} ({groupedBySkill[t.skillKey]?.length ?? 0})
                     </option>
                   ))}
-              </optgroup>
-              {allTargets.some((t) => t.skillType === 'custom-topic') && (
-                <optgroup label="Your student-added topics">
-                  {allTargets
+                </optgroup>
+              )}
+              {otherTargets.some((t) => t.skillType === 'path') && (
+                <optgroup label="Curated exploration paths">
+                  {otherTargets
+                    .filter((t) => t.skillType === 'path')
+                    .map((t) => (
+                      <option key={t.skillKey} value={t.skillKey}>
+                        {t.title} ({groupedBySkill[t.skillKey]?.length ?? 0})
+                      </option>
+                    ))}
+                </optgroup>
+              )}
+              {otherTargets.some((t) => t.skillType === 'activity') && (
+                <optgroup label="Curated starter activities">
+                  {otherTargets
+                    .filter((t) => t.skillType === 'activity')
+                    .map((t) => (
+                      <option key={t.skillKey} value={t.skillKey}>
+                        {t.title} ({groupedBySkill[t.skillKey]?.length ?? 0})
+                      </option>
+                    ))}
+                </optgroup>
+              )}
+              {otherTargets.some((t) => t.skillType === 'custom-topic') && (
+                <optgroup label="Other student-added topics">
+                  {otherTargets
                     .filter((t) => t.skillType === 'custom-topic')
                     .map((t) => (
                       <option key={t.skillKey} value={t.skillKey}>
@@ -477,38 +591,61 @@ export function CheckInsView({
               )}
             </select>
             <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-              You can record check-ins for multiple skills at once. Each option above stores its
-              own separate dated history.
+              Your Active Learnings appear first. Each skill saves check-ins under its own stable ID
+              and keeps a separate dated history.
             </p>
           </div>
 
           <section
-            aria-label="Your tracked skills and paths"
+            aria-label="Your Active Learnings"
             className="rounded-lg border border-border-hairline bg-surface p-4"
           >
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="text-sm font-semibold text-ink">Separate skill histories</h2>
+              <h2 className="text-sm font-semibold text-ink">Your Active Learnings</h2>
               <span className="tabular-meta text-xs text-ink-muted">
-                {checkIns.length} {checkIns.length === 1 ? 'entry' : 'entries'} total
+                {activeLearningTargets.length}{' '}
+                {activeLearningTargets.length === 1 ? 'skill' : 'skills'}
               </span>
             </div>
 
-            {checkInsLoading ? (
+            {checklistLoading || checkInsLoading ? (
               <div className="mt-3 space-y-2" aria-busy="true">
                 <div className="h-12 animate-pulse rounded-md bg-surface-muted" />
                 <div className="h-12 animate-pulse rounded-md bg-surface-muted" />
               </div>
-            ) : highlightedTargets.length === 0 ? (
-              <p className="mt-3 text-xs leading-relaxed text-ink-muted">
-                No skills have check-ins yet. Pick any skill or path in the selector above to start
-                its first check-in.
-              </p>
+            ) : activeLearningTargets.length === 0 ? (
+              <div className="mt-3 space-y-2.5 text-xs leading-relaxed text-ink-muted">
+                <p>
+                  You haven’t added any skills to <strong className="text-ink">Active Learnings</strong>{' '}
+                  yet. Add a skill to track its check-ins here.
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ page: 'paths', pathFilter: 'all' })}
+                    className="inline-flex min-h-[36px] items-center gap-1 font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
+                  >
+                    <span>Browse skills to add</span>
+                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ page: 'active-learnings' })}
+                    className="inline-flex min-h-[36px] items-center font-semibold text-ink underline underline-offset-4 hover:text-accent"
+                  >
+                    <span>Open Active Learnings</span>
+                  </button>
+                </div>
+              </div>
             ) : (
               <ul className="mt-3 space-y-1.5">
-                {highlightedTargets.map((target) => {
+                {activeLearningTargets.map((target) => {
                   const entries = groupedBySkill[target.skillKey] ?? [];
                   const isActive = selectedTarget?.skillKey === target.skillKey;
                   const latest = entries[0];
+                  const statusLabel = target.checklistStatus
+                    ? getChecklistStatusLabel(target.checklistStatus)
+                    : 'Active';
                   return (
                     <li key={target.skillKey}>
                       <button
@@ -521,7 +658,22 @@ export function CheckInsView({
                             : 'border-border-hairline bg-canvas text-ink hover:border-accent/50 hover:bg-surface-muted/60'
                         }`}
                       >
-                        <span className="text-xs font-semibold leading-snug">{target.title}</span>
+                        <span className="flex w-full items-baseline justify-between gap-2">
+                          <span className="text-xs font-semibold leading-snug">{target.title}</span>
+                          <span
+                            className={`shrink-0 text-[11px] font-semibold ${
+                              isActive
+                                ? 'text-accent'
+                                : target.checklistStatus === 'paused'
+                                  ? 'text-caution'
+                                  : target.checklistStatus === 'finished'
+                                    ? 'text-ink-muted'
+                                    : 'text-accent'
+                            }`}
+                          >
+                            {statusLabel}
+                          </span>
+                        </span>
                         <span
                           className={`mt-0.5 text-xs ${
                             isActive ? 'text-accent/85' : 'text-ink-muted'
@@ -538,12 +690,51 @@ export function CheckInsView({
               </ul>
             )}
 
+            {legacyHistoryTargets.length > 0 && (
+              <div className="mt-4 border-t border-border-hairline pt-3">
+                <h3 className="text-xs font-semibold text-ink-muted">
+                  Other saved check-in histories
+                </h3>
+                <ul className="mt-2 space-y-1.5">
+                  {legacyHistoryTargets.map((target) => {
+                    const entries = groupedBySkill[target.skillKey] ?? [];
+                    const isActive = selectedTarget?.skillKey === target.skillKey;
+                    const latest = entries[0];
+                    return (
+                      <li key={target.skillKey}>
+                        <button
+                          type="button"
+                          onClick={() => handleChooseSkill(target.skillKey)}
+                          aria-current={isActive ? 'true' : undefined}
+                          className={`flex min-h-[48px] w-full flex-col rounded-md border px-3 py-2 text-left transition-colors ${
+                            isActive
+                              ? 'border-accent bg-accent-soft text-accent'
+                              : 'border-border-hairline bg-canvas text-ink hover:border-accent/50 hover:bg-surface-muted/60'
+                          }`}
+                        >
+                          <span className="text-xs font-semibold leading-snug">{target.title}</span>
+                          <span
+                            className={`mt-0.5 text-xs ${
+                              isActive ? 'text-accent/85' : 'text-ink-muted'
+                            }`}
+                          >
+                            {entries.length} {entries.length === 1 ? 'check-in' : 'check-ins'} · Latest{' '}
+                            {formatDisplayDate(latest.checkInDate)}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
             <button
               type="button"
-              onClick={() => onNavigate({ page: 'paths', pathFilter: 'all' })}
+              onClick={() => onNavigate({ page: 'active-learnings' })}
               className="mt-4 inline-flex min-h-[40px] items-center gap-1.5 text-xs font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
             >
-              <span>Browse or add a skill/topic</span>
+              <span>Manage Active Learnings</span>
               <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
             </button>
           </section>
@@ -551,6 +742,37 @@ export function CheckInsView({
 
         {/* Active skill check-in panel & dated history */}
         <section className="space-y-6 lg:col-span-8">
+          {!checklistLoading && !checkInsLoading && activeLearningTargets.length === 0 && (
+            <div className="rounded-lg border border-border-hairline bg-surface p-5 sm:p-6">
+              <div className="flex items-center gap-2">
+                <BookmarkCheck className="h-5 w-5 shrink-0 text-accent" strokeWidth={1.75} />
+                <h2 className="text-lg font-semibold text-ink">No Active Learnings yet</h2>
+              </div>
+              <p className="mt-2 max-w-[62ch] text-sm leading-relaxed text-ink-muted">
+                Add one or more skills from the shared catalog or your private topics to{' '}
+                <strong className="text-ink">Active Learnings</strong> so you can pick a skill here
+                and keep dated check-ins under it.
+              </p>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onNavigate({ page: 'paths', pathFilter: 'all' })}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-hover sm:min-h-[40px]"
+                >
+                  <span>Browse skills to add</span>
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate({ page: 'active-learnings' })}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-border-hairline bg-surface px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-accent hover:text-accent sm:min-h-[40px]"
+                >
+                  <span>Open Active Learnings</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {selectedTarget && (
             <div className="rounded-lg border border-border-hairline bg-surface p-5 sm:p-6">
               <div className="flex flex-col gap-3 border-b border-border-hairline pb-4 sm:flex-row sm:items-start sm:justify-between">
@@ -571,7 +793,7 @@ export function CheckInsView({
                     <span>View full timeline</span>
                     <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </button>
-                  {canSave && selectedHistory.length > 0 && !showForm && (
+                  {canCreateNewCheckIn && selectedHistory.length > 0 && !showForm && (
                     <button
                       type="button"
                       onClick={openNewForm}
@@ -603,8 +825,61 @@ export function CheckInsView({
                 )}
               </div>
 
+              {/* Explicit policy banner when an Active Learning is paused or finished */}
+              {isPausedSkill && (
+                <div className="mt-4 flex flex-col gap-3 rounded-md border border-caution/30 bg-caution-soft p-4 text-xs leading-relaxed text-ink sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-2.5">
+                    <PauseCircle className="mt-0.5 h-4 w-4 shrink-0 text-caution" strokeWidth={1.75} />
+                    <div>
+                      <p className="font-semibold text-ink">
+                        Paused skill — new check-ins are paused
+                      </p>
+                      <p className="mt-0.5 text-ink-muted">
+                        Your past check-ins below are kept intact. Change this skill’s status back
+                        to <strong className="text-ink">Active</strong> in Active Learnings whenever
+                        you want to record new check-ins for it.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ page: 'active-learnings' })}
+                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1 self-start rounded-md border border-border-hairline bg-surface px-3 py-1.5 font-semibold text-ink hover:border-accent hover:text-accent sm:self-center"
+                  >
+                    <span>Manage status</span>
+                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </button>
+                </div>
+              )}
+
+              {isFinishedSkill && (
+                <div className="mt-4 flex flex-col gap-3 rounded-md border border-border-hairline bg-surface-muted/45 p-4 text-xs leading-relaxed text-ink sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
+                    <div>
+                      <p className="font-semibold text-ink">
+                        Finished skill — new check-ins are closed
+                      </p>
+                      <p className="mt-0.5 text-ink-muted">
+                        Your saved check-ins below remain preserved. If you decide to revisit this
+                        skill later, set its status back to <strong className="text-ink">Active</strong>{' '}
+                        in Active Learnings to add new check-ins.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ page: 'active-learnings' })}
+                    className="inline-flex min-h-[38px] shrink-0 items-center gap-1 self-start rounded-md border border-border-hairline bg-surface px-3 py-1.5 font-semibold text-ink hover:border-accent hover:text-accent sm:self-center"
+                  >
+                    <span>Manage status</span>
+                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </button>
+                </div>
+              )}
+
               {/* First check-in state when this skill has no saved history yet */}
-              {!checkInsLoading && selectedHistory.length === 0 && (
+              {!checkInsLoading && selectedHistory.length === 0 && !isPausedSkill && !isFinishedSkill && (
                 <div className="mt-4 rounded-md border border-dashed border-border-hairline bg-surface-muted/45 p-4">
                   <div className="flex items-center gap-2">
                     <CalendarClock className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
@@ -634,6 +909,54 @@ export function CheckInsView({
                       About learning this skill—you can skip any feeling question.
                     </span>
                   </div>
+
+                  {!editingEntryId && (
+                    <div className="rounded-md border border-border-hairline bg-surface-muted/35 p-3.5">
+                      <label
+                        htmlFor="checkin-form-skill-select"
+                        className="block text-xs font-semibold text-ink"
+                      >
+                        Which skill is this check-in about?
+                      </label>
+                      {activeChecklistTargets.length > 0 ? (
+                        <select
+                          id="checkin-form-skill-select"
+                          value={selectedTarget.skillKey}
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              handleChooseSkill(e.target.value, { keepFormOpen: true });
+                            }
+                          }}
+                          className="mt-1.5 block min-h-[42px] w-full rounded-md border border-border-hairline bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none sm:min-h-[38px]"
+                        >
+                          <optgroup label="Your Active Learnings (Active)">
+                            {activeChecklistTargets.map((t) => (
+                              <option key={t.skillKey} value={t.skillKey}>
+                                {t.title} ({getSkillTypeLabel(t.skillType)})
+                              </option>
+                            ))}
+                          </optgroup>
+                          {!selectedTarget.isInActiveLearnings && (
+                            <optgroup label="Selected other skill / path">
+                              <option value={selectedTarget.skillKey}>
+                                {selectedTarget.title} ({getSkillTypeLabel(selectedTarget.skillType)})
+                              </option>
+                            </optgroup>
+                          )}
+                        </select>
+                      ) : (
+                        <p className="mt-1 text-xs font-semibold text-ink">{selectedTarget.title}</p>
+                      )}
+                      <p className="mt-1.5 text-xs text-ink-muted">
+                        Saved with stable reference{' '}
+                        <code className="rounded bg-surface-muted px-1 py-0.5 text-[11px] text-ink">
+                          {selectedTarget.skillKey}
+                        </code>
+                        , so this check-in stays attached to the right skill even if its title
+                        changes.
+                      </p>
+                    </div>
+                  )}
 
                   {saveError && (
                     <div
@@ -932,6 +1255,16 @@ export function CheckInsView({
                       </span>
                     </div>
                   </div>
+
+                  {Object.values(errors).some(Boolean) && (
+                    <p
+                      role="alert"
+                      className="rounded-md border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-xs font-semibold text-danger"
+                    >
+                      Please update the highlighted note before saving. All of your text has been
+                      kept.
+                    </p>
+                  )}
 
                   <div className="flex flex-wrap items-center gap-3 border-t border-border-hairline pt-4">
                     <button

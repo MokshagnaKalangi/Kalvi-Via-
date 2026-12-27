@@ -66,6 +66,8 @@ export function viewToHash(view: AppView): string {
       return view.skillKey
         ? `#/history?skill=${encodeURIComponent(view.skillKey)}`
         : '#/history';
+    case 'patterns':
+      return '#/patterns';
     case 'connect':
       return view.skillKey
         ? `#/connect?skill=${encodeURIComponent(view.skillKey)}`
@@ -158,6 +160,10 @@ export function hashToView(hash: string): AppView {
     const params = new URLSearchParams(rawQuery);
     const skillKey = params.get('skill') ?? undefined;
     return { page: 'history', skillKey };
+  }
+
+  if (segments[0] === 'patterns') {
+    return { page: 'patterns' };
   }
 
   if (segments[0] === 'connect') {
