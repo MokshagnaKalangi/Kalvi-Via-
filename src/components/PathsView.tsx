@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Plus,
   RotateCcw,
   Search,
   X,
@@ -47,13 +46,11 @@ import type {
   CatalogCategoryId,
   CatalogTopicLevel,
   CustomTopic,
-  CustomTopicFields,
   LearningResource,
   PathId,
   ResourcePlanStatus,
   SkillCheckIn,
 } from '../types';
-import { CustomTopicForm } from './CustomTopicForm';
 import { LearningResourcesSection } from './LearningResourcesSection';
 
 type DurationFilter = 'all' | 'short' | 'longer';
@@ -75,13 +72,10 @@ interface PathsIndexProps {
   selectedFilter: PathId | 'all';
   onFilterChange: (filter: PathId | 'all') => void;
   user: User | null;
-  authReady: boolean;
-  hasProfile: boolean;
   customTopics: CustomTopic[];
   customTopicsLoading: boolean;
   customTopicsError: string | null;
   onRetryCustomTopics: () => void;
-  onCreateCustomTopic: (fields: CustomTopicFields) => Promise<CustomTopic>;
   onNavigate: (view: AppView) => void;
 }
 
@@ -89,13 +83,10 @@ export function PathsIndexView({
   selectedFilter,
   onFilterChange,
   user,
-  authReady,
-  hasProfile,
   customTopics,
   customTopicsLoading,
   customTopicsError,
   onRetryCustomTopics,
-  onCreateCustomTopic,
   onNavigate,
 }: PathsIndexProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -108,16 +99,12 @@ export function PathsIndexView({
     Partial<Record<CatalogCategoryId, boolean>>
   >({});
   const [collapsedPaths, setCollapsedPaths] = useState<Partial<Record<PathId, boolean>>>({});
-  const [addFormOpen, setAddFormOpen] = useState(false);
-  const [addFormSeedTitle, setAddFormSeedTitle] = useState('');
-  const [topicSavedNotice, setTopicSavedNotice] = useState<string | null>(null);
   const [searchFeedbackTick, setSearchFeedbackTick] = useState(0);
   const [emptySubmitNotice, setEmptySubmitNotice] = useState(false);
   const searchResultsRef = useRef<HTMLDivElement>(null);
 
   const trimmedQuery = searchQuery.trim();
   const isSearching = trimmedQuery.length > 0;
-  const canSaveCustomTopic = Boolean(user && hasProfile && user.emailVerified);
 
   const toggleCategoryGroup = (categoryId: CatalogCategoryId) => {
     setCollapsedCategories((prev) => ({ ...prev, [categoryId]: !prev[categoryId] }));
@@ -125,12 +112,6 @@ export function PathsIndexView({
 
   const togglePathGroup = (pathId: PathId) => {
     setCollapsedPaths((prev) => ({ ...prev, [pathId]: !prev[pathId] }));
-  };
-
-  const openAddTopicForm = (seedTitle = '') => {
-    setAddFormSeedTitle(seedTitle);
-    setAddFormOpen(true);
-    setTopicSavedNotice(null);
   };
 
   const showCurated = sourceFilter === 'all' || sourceFilter === 'curated';
@@ -296,19 +277,10 @@ export function PathsIndexView({
             >
               Active Learnings
             </button>
-            . Any topic you add stays strictly private under{' '}
+            . Existing private topics remain accessible under{' '}
             <strong className="font-semibold text-ink">Your topics</strong>.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={() => openAddTopicForm(trimmedQuery)}
-          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-hover whitespace-nowrap sm:min-h-[40px]"
-        >
-          <Plus className="h-4 w-4" strokeWidth={2} />
-          <span>Add a topic not listed</span>
-        </button>
       </div>
 
       {/* Gentle link to personalized suggestions if student doesn't know what to search */}
@@ -556,77 +528,6 @@ export function PathsIndexView({
         </div>
       </div>
 
-      {/* Save confirmation */}
-      <div aria-live="polite" className="mt-3">
-        {topicSavedNotice && (
-          <p className="flex items-center gap-1.5 rounded-md border border-accent/30 bg-accent-soft px-3.5 py-2.5 text-xs font-semibold text-accent">
-            <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-            <span>{topicSavedNotice}</span>
-          </p>
-        )}
-      </div>
-
-      {/* Inline student-added topic form drawer */}
-      {addFormOpen && (
-        <section
-          aria-label="Add a student-added exploration topic"
-          className="mt-6 rounded-lg border border-accent/35 bg-surface p-5 sm:p-6"
-        >
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold text-caution">
-                Your topic · Private to your account · Never added to the shared catalog automatically
-              </p>
-              <h2 className="mt-1 text-lg font-semibold text-ink">
-                Add a skill or path to explore
-              </h2>
-            </div>
-            <button
-              type="button"
-              aria-label="Close add topic form"
-              onClick={() => setAddFormOpen(false)}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink"
-            >
-              <X className="h-4 w-4" strokeWidth={1.75} />
-            </button>
-          </div>
-
-          {!authReady ? (
-            <p className="mt-3 text-xs text-ink-muted">Checking your sign-in session...</p>
-          ) : (
-            <div className="mt-4">
-              <CustomTopicForm
-                key={addFormSeedTitle}
-                initialTitle={addFormSeedTitle}
-                submitLabel="Save as student-added topic"
-                canSaveToAccount={canSaveCustomTopic}
-                saveBlockedReason={
-                  !user
-                    ? 'signed-out'
-                    : !hasProfile
-                      ? 'missing-profile'
-                      : !user.emailVerified
-                        ? 'unverified-email'
-                        : null
-                }
-                onNavigate={onNavigate}
-                onSubmit={async (fields) => {
-                  const created = await onCreateCustomTopic(fields);
-                  setAddFormOpen(false);
-                  setAddFormSeedTitle('');
-                  setTopicSavedNotice(
-                    created.guide
-                      ? `Saved “${created.title}” and its AI-generated starting guide privately to your account.`
-                      : `Saved “${created.title}” as a private student-added topic.`,
-                  );
-                }}
-                onCancel={() => setAddFormOpen(false)}
-              />
-            </div>
-          )}
-        </section>
-      )}
-
       {/* Load error for private student-added topics */}
       {customTopicsError && (
         <div
@@ -657,21 +558,10 @@ export function PathsIndexView({
               : 'No entries match the selected filters'}
           </h2>
           <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-ink-muted">
-            If a skill or path you have in mind isn’t listed in the shared catalog yet, you can save
-            it privately under your account as “Your topic”—it won’t be added to the shared catalog
-            automatically.
+            Try a different keyword, clear your search and filters to browse all topics, or open
+            personalized suggestions for ideas to explore.
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            {trimmedQuery && (
-              <button
-                type="button"
-                onClick={() => openAddTopicForm(trimmedQuery)}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-hover sm:min-h-[40px]"
-              >
-                <Plus className="h-4 w-4" strokeWidth={2} />
-                <span>Add “{trimmedQuery}” as my topic</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={clearAllFilters}
@@ -979,16 +869,8 @@ export function PathsIndexView({
                     categoryFilter !== 'all' ||
                     levelFilter !== 'all'
                       ? 'No private topics match the current search or filters.'
-                      : 'You have not added any custom topics yet. If a skill or path you want to explore is missing from the shared catalog, add it privately.'}
+                      : 'You have not saved any private custom topics.'}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => openAddTopicForm(trimmedQuery)}
-                    className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 text-xs font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
-                  >
-                    <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-                    <span>Add a topic not listed</span>
-                  </button>
                 </div>
               ) : (
                 <div className="divide-y divide-border-hairline rounded-lg border border-border-hairline bg-surface">

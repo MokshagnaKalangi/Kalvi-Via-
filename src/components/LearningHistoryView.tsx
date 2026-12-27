@@ -15,7 +15,6 @@ import {
   RotateCcw,
   Sparkles,
   Trash2,
-  Users,
 } from 'lucide-react';
 import { getActivityById, getPathById } from '../data/catalog';
 import {
@@ -708,16 +707,6 @@ export function LearningHistoryView({
                     <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onNavigate({ page: 'connect', skillKey: selectedTarget.skillKey })
-                  }
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-border-hairline bg-surface px-4 py-2 text-xs font-semibold text-ink transition-colors hover:border-accent hover:text-accent whitespace-nowrap sm:min-h-[38px]"
-                >
-                  <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>Find people to ask</span>
-                </button>
               </div>
 
               {/* Dated timeline */}

@@ -13,7 +13,6 @@ import {
   Menu,
   Shield,
   Sparkles,
-  Users,
   X,
 } from 'lucide-react';
 import { PRODUCT_SUBTITLE, WORKING_TITLE } from '../data/catalog';
@@ -83,7 +82,6 @@ export function WorkspaceNav({
   const isCheckInsActive = currentView.page === 'check-ins';
   const isHistoryActive = currentView.page === 'history' || currentView.page === 'entry';
   const isPatternsActive = currentView.page === 'patterns';
-  const isConnectActive = currentView.page === 'connect';
   const isJournalActive = currentView.page === 'journal';
   const isHowItWorksActive = currentView.page === 'how-it-works';
   const isAccountActive = currentView.page === 'account';
@@ -142,14 +140,6 @@ export function WorkspaceNav({
       icon: Sparkles,
       view: { page: 'patterns' },
       isActive: isPatternsActive,
-    },
-    {
-      id: 'connect',
-      label: 'Find people',
-      sublabel: 'Ask & profile links',
-      icon: Users,
-      view: { page: 'connect' },
-      isActive: isConnectActive,
     },
     {
       id: 'journal',

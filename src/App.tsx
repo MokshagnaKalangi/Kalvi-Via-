@@ -7,7 +7,6 @@ import { ActivityView } from './components/ActivityView';
 import { AuthView } from './components/AuthView';
 import { CatalogTopicDetailView } from './components/CatalogTopicDetailView';
 import { CheckInsView } from './components/CheckInsView';
-import { ConnectPeopleView } from './components/ConnectPeopleView';
 import { CustomTopicDetailView } from './components/CustomTopicDetailView';
 import { EntryView } from './components/EntryView';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -29,7 +28,6 @@ import {
   updateStudentCheckIn,
 } from './lib/checkIns';
 import {
-  createStudentCustomTopic,
   deleteStudentCustomTopic,
   getStudentCustomTopics,
   updateStudentCustomTopic,
@@ -56,12 +54,7 @@ import {
   type SavedResourcesMap,
 } from './lib/learningResources';
 import { getAccountDisplayLabel, getStudentProfile } from './lib/profile';
-import {
-  deleteProfileLink,
-  getOwnProfileLinks,
-  PLATFORM_ORDER,
-  saveProfileLink,
-} from './lib/profileLinks';
+import { getOwnProfileLinks } from './lib/profileLinks';
 import { getStudentQuestionnaire } from './lib/questionnaire';
 import { hashToView, viewToHash } from './lib/routing';
 import { clearAllSuggestionChoices } from './lib/suggestions';
@@ -91,8 +84,6 @@ import type {
   LearningResource,
   ObservationFeedback,
   PatternReviewDecision,
-  ProfileLinkFields,
-  ProfileLinkPlatform,
   ProfileLinkRecord,
   ReflectionEntry,
   ReflectionFields,
@@ -366,28 +357,6 @@ function AppContent() {
     }
   }, []);
 
-  const handleCreateCustomTopic = useCallback(
-    async (fields: CustomTopicFields): Promise<CustomTopic> => {
-      const currentUid = auth.currentUser?.uid;
-      if (!currentUid) {
-        throw new Error('Sign in first to save a student-added topic.');
-      }
-      try {
-        const created = await createStudentCustomTopic(currentUid, fields);
-        setCustomTopics((prev) => [created, ...prev]);
-        return created;
-      } catch (error) {
-        throw new Error(
-          parseFriendlyError(
-            error,
-            'Could not save this topic right now. Check your connection and try again.',
-          ),
-        );
-      }
-    },
-    [],
-  );
-
   const handleUpdateCustomTopic = useCallback(
     async (topicId: string, fields: CustomTopicFields): Promise<CustomTopic> => {
       const currentUid = auth.currentUser?.uid;
@@ -640,57 +609,6 @@ function AppContent() {
       setProfileLinksLoading(false);
     }
   }, []);
-
-  const handleSaveProfileLink = useCallback(
-    async (
-      fields: ProfileLinkFields,
-      existingRecord: ProfileLinkRecord | undefined,
-    ): Promise<ProfileLinkRecord> => {
-      const currentUid = auth.currentUser?.uid;
-      if (!currentUid) {
-        throw new Error('Sign in first to save a profile link.');
-      }
-      try {
-        const saved = await saveProfileLink(currentUid, fields, existingRecord);
-        setProfileLinks((prev) => {
-          const filtered = prev.filter((item) => item.platform !== saved.platform);
-          return [...filtered, saved].sort(
-            (a, b) => PLATFORM_ORDER.indexOf(a.platform) - PLATFORM_ORDER.indexOf(b.platform),
-          );
-        });
-        return saved;
-      } catch (error) {
-        throw new Error(
-          parseFriendlyError(
-            error,
-            'Could not save this profile link right now. Check your connection and retry.',
-          ),
-        );
-      }
-    },
-    [],
-  );
-
-  const handleDeleteProfileLink = useCallback(
-    async (linkId: ProfileLinkPlatform): Promise<void> => {
-      const currentUid = auth.currentUser?.uid;
-      if (!currentUid) {
-        throw new Error('Sign in first to remove a profile link.');
-      }
-      try {
-        await deleteProfileLink(currentUid, linkId);
-        setProfileLinks((prev) => prev.filter((item) => item.platform !== linkId));
-      } catch (error) {
-        throw new Error(
-          parseFriendlyError(
-            error,
-            'Could not remove this profile link right now. Check your connection and retry.',
-          ),
-        );
-      }
-    },
-    [],
-  );
 
   const loadChecklist = useCallback(async (uid: string): Promise<ExplorationChecklistItem[]> => {
     setChecklistLoading(true);
@@ -1208,15 +1126,12 @@ function AppContent() {
               selectedFilter={view.pathFilter ?? 'all'}
               onFilterChange={(pathFilter) => navigate({ page: 'paths', pathFilter })}
               user={user}
-              authReady={authReady}
-              hasProfile={profile !== null}
               customTopics={customTopics}
               customTopicsLoading={customTopicsLoading}
               customTopicsError={customTopicsError}
               onRetryCustomTopics={() => {
                 if (user) void loadCustomTopics(user.uid);
               }}
-              onCreateCustomTopic={handleCreateCustomTopic}
               onNavigate={navigate}
             />
           )}
@@ -1405,32 +1320,6 @@ function AppContent() {
               onResetDecision={handleResetPatternDecision}
               onSaveCorrection={handleSavePatternCorrection}
               onSaveObservationFeedback={handleSaveObservationFeedback}
-              onNavigate={navigate}
-            />
-          )}
-
-          {view.page === 'connect' && (
-            <ConnectPeopleView
-              initialSkillKey={view.skillKey}
-              user={user}
-              authReady={authReady}
-              profile={profile}
-              customTopics={customTopics}
-              checkIns={checkIns}
-              profileLinks={profileLinks}
-              profileLinksLoading={profileLinksLoading}
-              profileLinksError={profileLinksError}
-              onRetryProfileLinks={() => {
-                if (user) void loadProfileLinks(user.uid);
-              }}
-              onSaveProfileLink={handleSaveProfileLink}
-              onDeleteProfileLink={handleDeleteProfileLink}
-              onSelectSkillKey={(skillKey) => {
-                const nextHash = viewToHash({ page: 'connect', skillKey });
-                if (window.location.hash !== nextHash) {
-                  window.history.replaceState(null, '', nextHash);
-                }
-              }}
               onNavigate={navigate}
             />
           )}

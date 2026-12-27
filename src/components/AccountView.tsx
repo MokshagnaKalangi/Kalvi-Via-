@@ -225,21 +225,11 @@ export function AccountView({
                   {profileLinksLoading ? (
                     <span className="text-ink-muted">Loading...</span>
                   ) : profileLinks.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate({ page: 'connect' })}
-                      className="font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
-                    >
+                    <span>
                       {privateLinksCount} private · {signedInLinksCount} signed-in only
-                    </button>
+                    </span>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate({ page: 'connect' })}
-                      className="text-ink-muted underline underline-offset-4 hover:text-accent"
-                    >
-                      None added (manage)
-                    </button>
+                    <span className="text-ink-muted">None added</span>
                   )}
                 </dd>
               </div>

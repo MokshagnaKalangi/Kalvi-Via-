@@ -508,7 +508,6 @@ export type AppView =
   | { page: 'check-ins'; skillKey?: string }
   | { page: 'history'; skillKey?: string }
   | { page: 'patterns' }
-  | { page: 'connect'; skillKey?: string }
   | { page: 'journal' }
   | { page: 'entry'; entryId: string }
   | { page: 'login'; returnTo?: AppView }

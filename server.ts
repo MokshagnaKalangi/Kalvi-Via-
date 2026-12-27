@@ -3,7 +3,7 @@ import express, { type Request, type Response } from 'express';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { handleFindPeople, handleSkillGuide } from './server/handlers';
+import { handleSkillGuide } from './server/handlers';
 import { handleLearningPatterns } from './server/learningPatterns';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -19,10 +19,6 @@ async function createApp() {
 
   app.post('/api/skill-guide', async (req: Request, res: Response) => {
     await handleSkillGuide(req, res);
-  });
-
-  app.post('/api/find-people', async (req: Request, res: Response) => {
-    await handleFindPeople(req, res);
   });
 
   app.all('/api/learning-patterns', async (req: Request, res: Response) => {
