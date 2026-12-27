@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import {
   AlertCircle,
@@ -111,8 +111,12 @@ export function PathsIndexView({
   const [addFormOpen, setAddFormOpen] = useState(false);
   const [addFormSeedTitle, setAddFormSeedTitle] = useState('');
   const [topicSavedNotice, setTopicSavedNotice] = useState<string | null>(null);
+  const [searchFeedbackTick, setSearchFeedbackTick] = useState(0);
+  const [emptySubmitNotice, setEmptySubmitNotice] = useState(false);
+  const searchResultsRef = useRef<HTMLDivElement>(null);
 
   const trimmedQuery = searchQuery.trim();
+  const isSearching = trimmedQuery.length > 0;
   const canSaveCustomTopic = Boolean(user && hasProfile && user.emailVerified);
 
   const toggleCategoryGroup = (categoryId: CatalogCategoryId) => {
@@ -224,8 +228,38 @@ export function PathsIndexView({
     typeFilter !== 'all' ||
     durationFilter !== 'all';
 
+  const nonCatalogMatches =
+    matchedCuratedPathsCount + matchedCuratedSkillsCount + matchedCustomTopics.length;
+
+  const searchSummaryHeadline =
+    totalMatches === 0
+      ? `Showing 0 topics for “${trimmedQuery}”`
+      : nonCatalogMatches === 0
+        ? `Showing ${matchedCatalogTopicsCount} ${matchedCatalogTopicsCount === 1 ? 'topic' : 'topics'} for “${trimmedQuery}”`
+        : `Showing ${totalMatches} ${totalMatches === 1 ? 'result' : 'results'} for “${trimmedQuery}”`;
+
+  const handleClearSearch = () => {
+    setSearchQuery('');
+    setEmptySubmitNotice(false);
+    setSearchFeedbackTick(0);
+  };
+
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!trimmedQuery) {
+      setEmptySubmitNotice(true);
+      setSearchFeedbackTick(0);
+      return;
+    }
+    setEmptySubmitNotice(false);
+    setSearchFeedbackTick((prev) => prev + 1);
+    searchResultsRef.current?.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+  };
+
   const clearAllFilters = () => {
     setSearchQuery('');
+    setEmptySubmitNotice(false);
+    setSearchFeedbackTick(0);
     setSourceFilter('all');
     onFilterChange('all');
     setCategoryFilter('all');
@@ -295,33 +329,98 @@ export function PathsIndexView({
 
       {/* Search bar + category/level/source/review filters */}
       <div className="mt-6 space-y-3">
-        <div className="relative">
-          <label htmlFor="discovery-search" className="sr-only">
-            Search catalog topics, skills, paths, or keywords
-          </label>
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-          <input
-            id="discovery-search"
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search all 90 catalog topics, external skills, paths, or keywords (for example: robotics, SQL, copywriting, security)..."
-            className="min-h-[46px] w-full rounded-md border border-border-hairline bg-surface pl-10 pr-10 text-sm text-ink transition-colors focus:border-accent"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded text-ink-muted hover:bg-surface-muted hover:text-ink"
+        <form
+          role="search"
+          onSubmit={handleSearchSubmit}
+          className="flex flex-col gap-2 sm:flex-row sm:items-stretch"
+        >
+          <div className="relative flex-1">
+            <label htmlFor="discovery-search" className="sr-only">
+              Search catalog topics, skills, paths, or keywords
+            </label>
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <input
+              id="discovery-search"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                if (e.target.value.trim()) {
+                  setEmptySubmitNotice(false);
+                } else {
+                  setSearchFeedbackTick(0);
+                }
+              }}
+              placeholder="Search all 90 catalog topics, external skills, paths, or keywords (for example: Python, SQL, robotics)..."
+              className="min-h-[46px] w-full rounded-md border border-border-hairline bg-surface pl-10 pr-10 text-sm text-ink transition-colors focus:border-accent"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded text-ink-muted hover:bg-surface-muted hover:text-ink"
+              >
+                <X className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            )}
+          </div>
+          <button
+            type="submit"
+            className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-md bg-accent px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-hover whitespace-nowrap"
+          >
+            <Search className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <span>Search</span>
+          </button>
+        </form>
+
+        {/* Immediate search feedback right below the search field */}
+        <div ref={searchResultsRef} aria-live="polite">
+          {isSearching ? (
+            <div
+              role="status"
+              className="flex flex-col gap-3 rounded-md border border-border-hairline border-l-4 border-l-accent bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
             >
-              <X className="h-4 w-4" strokeWidth={1.75} />
-            </button>
-          )}
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-ink">{searchSummaryHeadline}</p>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  {totalMatches === 0
+                    ? 'Try another keyword, check spelling, or clear the search to browse all topics.'
+                    : `${matchedCatalogTopicsCount} catalog ${matchedCatalogTopicsCount === 1 ? 'topic' : 'topics'}${matchedCuratedPathsCount > 0 ? ` · ${matchedCuratedPathsCount} starter ${matchedCuratedPathsCount === 1 ? 'path' : 'paths'}` : ''}${matchedCuratedSkillsCount > 0 ? ` · ${matchedCuratedSkillsCount} starter ${matchedCuratedSkillsCount === 1 ? 'activity' : 'activities'}` : ''}${matchedCustomTopics.length > 0 ? ` · ${matchedCustomTopics.length} private ${matchedCustomTopics.length === 1 ? 'topic' : 'topics'}` : ''}`}
+                  {searchFeedbackTick > 0 ? ' · Search updated' : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 self-start rounded-md border border-border-hairline bg-canvas px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-accent sm:self-center"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>Clear search</span>
+              </button>
+            </div>
+          ) : emptySubmitNotice ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border-hairline border-l-4 border-l-accent bg-surface px-4 py-3 text-xs text-ink"
+            >
+              <p>
+                Enter a skill or keyword (such as <strong>Python</strong>, <strong>SQL</strong>, or{' '}
+                <strong>robotics</strong>) to search, or browse all catalog topics below.
+              </p>
+              <button
+                type="button"
+                onClick={() => setEmptySubmitNotice(false)}
+                className="inline-flex min-h-[36px] items-center font-semibold underline underline-offset-4 hover:text-accent"
+              >
+                Dismiss
+              </button>
+            </div>
+          ) : null}
         </div>
 
         {/* Category pills for quick scanning across all 8 categories */}
@@ -409,7 +508,14 @@ export function PathsIndexView({
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
         <p aria-live="polite">
           Showing <span className="tabular-meta font-semibold text-ink">{totalMatches}</span>{' '}
-          {totalMatches === 1 ? 'result' : 'results'} (
+          {totalMatches === 1 ? 'result' : 'results'}
+          {isSearching ? (
+            <>
+              {' '}
+              for <span className="font-semibold text-ink">“{trimmedQuery}”</span>
+            </>
+          ) : null}{' '}
+          (
           <span className="tabular-meta">{matchedCatalogTopicsCount}</span> catalog{' '}
           {matchedCatalogTopicsCount === 1 ? 'topic' : 'topics'},{' '}
           <span className="tabular-meta">{matchedCuratedPathsCount}</span> starter{' '}
@@ -421,7 +527,7 @@ export function PathsIndexView({
         </p>
 
         <div className="flex flex-wrap items-center gap-4">
-          {catalogGroups.length > 1 && (
+          {!isSearching && catalogGroups.length > 1 && (
             <button
               type="button"
               onClick={() => {
@@ -598,7 +704,7 @@ export function PathsIndexView({
               </div>
 
               {catalogGroups.map(({ category, topics }) => {
-                const isCollapsed = Boolean(collapsedCategories[category.id]);
+                const isCollapsed = !isSearching && Boolean(collapsedCategories[category.id]);
                 const isExternal = category.origin === 'external-skill';
 
                 return (
@@ -638,24 +744,26 @@ export function PathsIndexView({
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        aria-expanded={!isCollapsed}
-                        onClick={() => toggleCategoryGroup(category.id)}
-                        className="inline-flex min-h-[40px] shrink-0 items-center gap-1 self-start rounded-md border border-border-hairline bg-canvas px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent hover:text-accent whitespace-nowrap"
-                      >
-                        {isCollapsed ? (
-                          <>
-                            <span>Expand ({topics.length})</span>
-                            <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
-                          </>
-                        ) : (
-                          <>
-                            <span>Collapse</span>
-                            <ChevronUp className="h-4 w-4" strokeWidth={1.75} />
-                          </>
-                        )}
-                      </button>
+                      {!isSearching && (
+                        <button
+                          type="button"
+                          aria-expanded={!isCollapsed}
+                          onClick={() => toggleCategoryGroup(category.id)}
+                          className="inline-flex min-h-[40px] shrink-0 items-center gap-1 self-start rounded-md border border-border-hairline bg-canvas px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent hover:text-accent whitespace-nowrap"
+                        >
+                          {isCollapsed ? (
+                            <>
+                              <span>Expand ({topics.length})</span>
+                              <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
+                            </>
+                          ) : (
+                            <>
+                              <span>Collapse</span>
+                              <ChevronUp className="h-4 w-4" strokeWidth={1.75} />
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
 
                     {!isCollapsed && (
@@ -732,7 +840,7 @@ export function PathsIndexView({
               </div>
 
               {curatedGroups.map(({ path, pathMatches, activities }) => {
-                const isCollapsed = Boolean(collapsedPaths[path.id]);
+                const isCollapsed = !isSearching && Boolean(collapsedPaths[path.id]);
                 const groupCount = (pathMatches ? 1 : 0) + activities.length;
 
                 return (
@@ -763,24 +871,26 @@ export function PathsIndexView({
                           <span>Open path overview</span>
                           <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </button>
-                        <button
-                          type="button"
-                          aria-expanded={!isCollapsed}
-                          onClick={() => togglePathGroup(path.id)}
-                          className="inline-flex min-h-[40px] items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface-muted hover:text-ink whitespace-nowrap"
-                        >
-                          {isCollapsed ? (
-                            <>
-                              <span>Expand</span>
-                              <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
-                            </>
-                          ) : (
-                            <>
-                              <span>Collapse</span>
-                              <ChevronUp className="h-4 w-4" strokeWidth={1.75} />
-                            </>
-                          )}
-                        </button>
+                        {!isSearching && (
+                          <button
+                            type="button"
+                            aria-expanded={!isCollapsed}
+                            onClick={() => togglePathGroup(path.id)}
+                            className="inline-flex min-h-[40px] items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface-muted hover:text-ink whitespace-nowrap"
+                          >
+                            {isCollapsed ? (
+                              <>
+                                <span>Expand</span>
+                                <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
+                              </>
+                            ) : (
+                              <>
+                                <span>Collapse</span>
+                                <ChevronUp className="h-4 w-4" strokeWidth={1.75} />
+                              </>
+                            )}
+                          </button>
+                        )}
                       </div>
                     </div>
 

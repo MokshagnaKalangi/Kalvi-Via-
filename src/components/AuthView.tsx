@@ -19,6 +19,7 @@ interface AuthViewProps {
   onModeChange: (mode: AuthMode) => void;
   onSuccess: (isNewAccount: boolean) => void;
   onCancel: () => void;
+  hideBackToWorkspace?: boolean;
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -73,7 +74,13 @@ function mapAuthError(error: unknown): string {
   }
 }
 
-export function AuthView({ initialMode, onModeChange, onSuccess, onCancel }: AuthViewProps) {
+export function AuthView({
+  initialMode,
+  onModeChange,
+  onSuccess,
+  onCancel,
+  hideBackToWorkspace = false,
+}: AuthViewProps) {
   const [mode, setMode] = useState<'login' | 'signup' | 'reset'>(initialMode);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -237,17 +244,19 @@ export function AuthView({ initialMode, onModeChange, onSuccess, onCancel }: Aut
 
   return (
     <div className="mx-auto max-w-lg px-4 py-8 sm:px-6 sm:py-12">
-      <button
-        type="button"
-        onClick={onCancel}
-        disabled={busy}
-        className="inline-flex min-h-[44px] items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink disabled:opacity-50 sm:min-h-[40px]"
-      >
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
-        <span>Back to workspace</span>
-      </button>
+      {!hideBackToWorkspace && (
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={busy}
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink disabled:opacity-50 sm:min-h-[40px]"
+        >
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+          <span>Back to workspace</span>
+        </button>
+      )}
 
-      <div className="mt-4 rounded-lg border border-border-hairline bg-surface p-6 sm:p-8">
+      <div className={`${hideBackToWorkspace ? '' : 'mt-4 '}rounded-lg border border-border-hairline bg-surface p-6 sm:p-8`}>
         <p className="text-xs text-ink-muted">Student account · Step 1 of sign-in</p>
         <h1 className="mt-1.5 text-2xl font-semibold text-ink sm:text-3xl">{heading}</h1>
         <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
@@ -515,14 +524,16 @@ export function AuthView({ initialMode, onModeChange, onSuccess, onCancel }: Aut
             </button>
           )}
 
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onCancel}
-            className="inline-flex min-h-[44px] items-center underline underline-offset-4 hover:text-ink disabled:opacity-50 sm:min-h-[36px]"
-          >
-            Continue browsing paths
-          </button>
+          {!hideBackToWorkspace && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onCancel}
+              className="inline-flex min-h-[44px] items-center underline underline-offset-4 hover:text-ink disabled:opacity-50 sm:min-h-[36px]"
+            >
+              Continue browsing paths
+            </button>
+          )}
         </div>
       </div>
     </div>

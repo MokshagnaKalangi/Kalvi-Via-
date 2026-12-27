@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import { Loader2 } from 'lucide-react';
 import { AccountView } from './components/AccountView';
 import { ActiveLearningsView } from './components/ActiveLearningsView';
 import { ActivityView } from './components/ActivityView';
@@ -70,6 +71,11 @@ import {
   type TrackedSkillsMap,
 } from './lib/trackedSkills';
 import { clearAllSessionDrafts, parseFriendlyError } from './lib/validation';
+import {
+  dismissWelcomeGuide,
+  isWelcomeGuidePending,
+  markWelcomeGuidePending,
+} from './lib/welcomeGuide';
 import type {
   AppView,
   CheckInSkillTarget,
@@ -150,6 +156,7 @@ function AppContent() {
 
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [showWelcomeGuide, setShowWelcomeGuide] = useState(false);
 
   const lastUidRef = useRef<string | null>(null);
 
@@ -204,10 +211,12 @@ function AppContent() {
       setAuthReady(true);
       if (!nextUser) {
         resetUserScopedState();
+        setShowWelcomeGuide(false);
       } else {
         if (prevUid !== nextUid) {
           resetUserScopedState();
         }
+        setShowWelcomeGuide(isWelcomeGuidePending(nextUser.uid));
         const saved = readSavedPatternReviewState(nextUser.uid);
         setPatternReview(saved?.review ?? null);
         setPatternDecision(saved?.decision ?? 'none');
@@ -826,9 +835,17 @@ function AppContent() {
       const returnTo =
         view.page === 'login' || view.page === 'signup' || view.page === 'signin'
           ? view.returnTo
-          : undefined;
+          : view.page === 'profile-setup'
+            ? view.returnTo
+            : view.page === 'exploration' || view.page === 'home'
+              ? undefined
+              : view;
       const currentUid = auth.currentUser?.uid;
       if (!currentUid || isNewAccount) {
+        if (currentUid && isNewAccount) {
+          markWelcomeGuidePending(currentUid);
+          setShowWelcomeGuide(true);
+        }
         navigate({ page: 'profile-setup', isNewAccount, returnTo });
         return;
       }
@@ -841,6 +858,23 @@ function AppContent() {
     },
     [loadProfile, navigate, view],
   );
+
+  const handleDismissWelcomeGuide = useCallback(() => {
+    const currentUid = auth.currentUser?.uid;
+    if (currentUid) {
+      dismissWelcomeGuide(currentUid);
+    }
+    setShowWelcomeGuide(false);
+  }, []);
+
+  const handleExploreFromWelcomeGuide = useCallback(() => {
+    const currentUid = auth.currentUser?.uid;
+    if (currentUid) {
+      dismissWelcomeGuide(currentUid);
+    }
+    setShowWelcomeGuide(false);
+    navigate({ page: 'paths', pathFilter: 'all' });
+  }, [navigate]);
 
   const persistPatternState = useCallback(
     (
@@ -1026,13 +1060,77 @@ function AppContent() {
       setPatternDecision('none');
       setPatternCorrectionNote('');
       setObservationResponses({});
-      navigate({ page: 'exploration' });
+      setShowWelcomeGuide(false);
+      navigate({ page: 'login' });
     } catch {
       setSignOutError('Could not sign out right now. Check your connection and try again.');
     } finally {
       setSigningOut(false);
     }
   }, [navigate]);
+
+  // Access gate: wait for Firebase auth check before showing any screen or navigation
+  if (!authReady) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 text-ink">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-col items-center gap-3 rounded-lg border border-border-hairline bg-surface px-8 py-7 text-center"
+        >
+          <Loader2 className="h-5 w-5 animate-spin text-accent" strokeWidth={2} aria-hidden="true" />
+          <p className="font-display text-lg font-semibold text-ink">{WORKING_TITLE}</p>
+          <p className="text-sm text-ink-muted">Checking your sign-in session...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Access gate: unauthenticated visitors see only the sign-in/sign-up screen for every route
+  if (!user) {
+    const authMode = view.page === 'signup' ? 'signup' : 'login';
+    const gatedReturnTo =
+      view.page === 'login' || view.page === 'signup' || view.page === 'signin'
+        ? view.returnTo
+        : view.page === 'profile-setup'
+          ? view.returnTo
+          : view.page === 'exploration' || view.page === 'home'
+            ? undefined
+            : view;
+
+    return (
+      <div className="flex min-h-screen flex-col bg-canvas text-ink">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+        >
+          Skip to sign-in
+        </a>
+        <header className="border-b border-border-hairline bg-canvas px-4 py-4 sm:px-6">
+          <div className="mx-auto max-w-lg">
+            <p className="font-display text-lg font-semibold tracking-tight text-ink">
+              {WORKING_TITLE}
+            </p>
+            <p className="mt-0.5 text-xs text-ink-muted">{PRODUCT_SUBTITLE}</p>
+          </div>
+        </header>
+        <main id="main-content" className="flex-1">
+          <AuthView
+            initialMode={authMode}
+            hideBackToWorkspace
+            onModeChange={(nextMode) =>
+              navigate({
+                page: nextMode === 'signup' ? 'signup' : 'login',
+                returnTo: gatedReturnTo,
+              })
+            }
+            onSuccess={handleAuthSuccess}
+            onCancel={() => {}}
+          />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink md:flex-row">
@@ -1081,6 +1179,9 @@ function AppContent() {
               onRemoveChecklistItem={handleRemoveChecklistItem}
               onReviewPatterns={handleReviewPatternsAction}
               onNavigate={navigate}
+              showWelcomeGuide={showWelcomeGuide}
+              onDismissWelcomeGuide={handleDismissWelcomeGuide}
+              onExploreFromWelcomeGuide={handleExploreFromWelcomeGuide}
             />
           )}
 

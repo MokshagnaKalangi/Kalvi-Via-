@@ -66,6 +66,9 @@ interface ExplorationViewProps {
   onRemoveChecklistItem: (itemId: string) => Promise<void>;
   onReviewPatterns: () => void;
   onNavigate: (view: AppView) => void;
+  showWelcomeGuide?: boolean;
+  onDismissWelcomeGuide?: () => void;
+  onExploreFromWelcomeGuide?: () => void;
 }
 
 export function ExplorationView({
@@ -90,6 +93,9 @@ export function ExplorationView({
   onRemoveChecklistItem,
   onReviewPatterns,
   onNavigate,
+  showWelcomeGuide = false,
+  onDismissWelcomeGuide,
+  onExploreFromWelcomeGuide,
 }: ExplorationViewProps) {
   const [busyChecklistId, setBusyChecklistId] = useState<string | null>(null);
   const [checklistActionError, setChecklistActionError] = useState<Record<string, string>>({});
@@ -256,6 +262,46 @@ export function ExplorationView({
           </div>
         )}
       </header>
+
+      {showWelcomeGuide && user && (
+        <section
+          aria-label="First-visit welcome guidance"
+          className="mt-6 rounded-lg border-2 border-accent bg-surface p-5 sm:p-6"
+        >
+          <p className="text-xs font-semibold text-ink-muted">Getting started</p>
+          <h2 className="mt-1 text-lg font-semibold text-ink sm:text-xl">Welcome to Kalvi Via</h2>
+          <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-ink">
+            Want to learn something but don’t know where to start? Go to Exploring Paths, search
+            for a skill such as Python, then open its topic page to find learning resources and
+            roadmap links where available.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (onExploreFromWelcomeGuide) {
+                  onExploreFromWelcomeGuide();
+                } else {
+                  onNavigate({ page: 'paths', pathFilter: 'all' });
+                }
+              }}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover sm:min-h-[40px]"
+            >
+              <span>Explore skills</span>
+              <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+            {onDismissWelcomeGuide && (
+              <button
+                type="button"
+                onClick={onDismissWelcomeGuide}
+                className="inline-flex min-h-[44px] items-center rounded-md border border-border-hairline bg-canvas px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-accent sm:min-h-[40px]"
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Main workspace grid */}
       <div className="mt-8 grid items-start gap-8 lg:grid-cols-12 lg:gap-10">
